@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connexion Present</title>
+<style>
+  :root {
+    --bg: #11161b; --panel: #1a2128; --line: #2b343e;
+    --text: #e8eaed; --mute: #8c97a3; --accent: #2bb3a6; --accent-bg: #173a3a; --danger: #e5675f;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.4 "Segoe UI", system-ui, -apple-system, Arial, sans-serif; }
+  button, input, select { font: inherit; color: inherit; }
+  button { background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+    padding: .55rem .9rem; cursor: pointer; }
+  button:hover { border-color: var(--mute); }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  input, select { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: .5rem .6rem; }
+  input[type=number] { width: 6.5rem; }
+
+  header { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; align-items: center;
+    padding: .75rem 1rem; border-bottom: 1px solid var(--line); }
+  #svc { flex: 1 1 14rem; min-width: 0; }
+  #svcTitle { display: block; font-size: 1.05rem; }
+  #svcMeta { color: var(--mute); font-size: .85rem; }
+  .row { display: flex; gap: .5rem; align-items: center; }
+  .primary { background: var(--accent); border-color: var(--accent); color: #06201e; font-weight: 600; }
+  #conn { color: var(--mute); font-size: .85rem; }
+  #conn.bad { color: var(--danger); }
+  #msg { margin: 0; padding: 0 1rem; min-height: 1.4rem; color: var(--danger); font-size: .9rem; }
+  #msg.ok { color: var(--mute); }
+
+  main { display: grid; grid-template-columns: minmax(18rem, 26rem) 1fr; gap: 1rem; padding: 1rem; align-items: start; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } #pane { order: -1; } }
+
+  #list { max-height: calc(100vh - 9rem); overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  @media (max-width: 800px) { #list { max-height: none; } }
+  .item h3 { margin: 0; padding: .6rem .8rem; font-size: .95rem; font-weight: 600;
+    background: var(--bg); border-bottom: 1px solid var(--line); position: sticky; top: 0; }
+  .item h3 span { color: var(--mute); font-weight: 400; margin-left: .4rem; }
+  .slide { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line);
+    border-radius: 0; background: transparent; padding: .5rem .8rem; }
+  .slide b { display: block; font-size: .8rem; color: var(--mute); font-weight: 500; }
+  .slide span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .slide.current { background: var(--accent-bg); box-shadow: inset 3px 0 0 var(--accent); }
+
+  .screen { position: relative; aspect-ratio: 16 / 9; background: #000; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .screen iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  #buttons { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0; }
+  #buttons .big { flex: 1 1 8rem; padding: .9rem; font-size: 1.05rem; }
+  #buttons button.active { border-color: var(--accent); color: var(--accent); }
+  #next { border: 1px solid var(--line); border-radius: 8px; padding: .6rem .9rem; background: var(--panel); }
+  #next h2 { margin: 0 0 .3rem; font-size: .85rem; color: var(--mute); font-weight: 500; }
+  #nextText { white-space: pre-line; }
+  .hint { color: var(--mute); font-size: .8rem; margin-top: .6rem; }
+</style>
+</head>
+<body>
+<header>
+  <div id="svc"><strong id="svcTitle">No service loaded</strong><span id="svcMeta">Sync a service to begin</span></div>
+  <form id="syncForm" class="row">
+    <input id="svcId" type="number" min="1" inputmode="numeric" placeholder="Service ID" aria-label="Service ID">
+    <button class="primary">Sync from Connexion</button>
+  </form>
+  <div class="row">
+    <select id="cached" aria-label="Services saved on this computer"></select>
+    <button id="loadCached" type="button">Load saved</button>
+  </div>
+  <span id="conn">Connecting…</span>
+</header>
+<p id="msg" role="status"></p>
+
+<main>
+  <section id="list" aria-label="Running order"></section>
+  <section id="pane">
+    <div class="screen"><iframe src="/output" title="Live output"></iframe></div>
+    <div id="buttons">
+      <button class="big" data-act="prev">Back</button>
+      <button class="big primary" data-act="next">Next</button>
+      <button data-act="blank" id="bBlank">Blank</button>
+      <button data-act="logo" id="bLogo">Logo</button>
+      <button data-act="live" id="bLive">Show</button>
+    </div>
+    <div id="next"><h2>Next slide</h2><div id="nextText">–</div></div>
+    <p class="hint">Keys: Right/Space/PageDown next, Left/PageUp back, B blank, L logo</p>
+  </section>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+let state = null, listHash = '';
+
+async function post(path, body) {
+  try {
+    const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json();
+    if (!j.ok) { say(j.error || 'Something went wrong', false); return false; }
+    return true;
+  } catch { say('Lost contact with Connexion Present on this computer', false); return false; }
+}
+function say(t, ok) { const m = $('#msg'); m.textContent = t; m.className = ok ? 'ok' : ''; }
+const act = (action, item = 0, slide = 0) => post('/api/control', { action, item, slide });
+
+$('#syncForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  say('Syncing…', true);
+  if (await post('/api/sync', { service_id: +$('#svcId').value })) { say('Synced', true); loadCached(); }
+});
+$('#loadCached').addEventListener('click', async () => {
+  const id = +$('#cached').value;
+  if (id && await post('/api/load', { service_id: id })) say('Loaded saved copy', true);
+});
+document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => act(b.dataset.act)));
+
+document.addEventListener('keydown', e => {
+  if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  const k = e.key;
+  if (['ArrowRight', 'PageDown', ' '].includes(k)) { e.preventDefault(); act('next'); }
+  else if (['ArrowLeft', 'PageUp'].includes(k)) { e.preventDefault(); act('prev'); }
+  else if (k === 'b' || k === 'B') act(state && state.mode === 'blank' ? 'live' : 'blank');
+  else if (k === 'l' || k === 'L') act(state && state.mode === 'logo' ? 'live' : 'logo');
+});
+
+async function loadCached() {
+  const list = await (await fetch('/api/cached')).json();
+  const sel = $('#cached');
+  sel.replaceChildren();
+  if (!list.length) { sel.add(new Option('No saved services', '')); return; }
+  list.forEach(s => sel.add(new Option(`${s.date} ${s.time} (#${s.id})`, s.id)));
+}
+
+function nextSlide(s) {
+  const items = s.bundle.items; let i = s.item, n = s.slide;
+  if (n + 1 < items[i].slides.length) n++;
+  else if (i + 1 < items.length) { i++; n = 0; }
+  else return null;
+  return items[i].slides[n];
+}
+
+function buildList(b) {
+  const list = $('#list');
+  list.replaceChildren();
+  b.items.forEach((it, i) => {
+    const sec = document.createElement('div'); sec.className = 'item';
+    const h = document.createElement('h3'); h.textContent = it.title;
+    const t = document.createElement('span'); t.textContent = it.type; h.append(t);
+    sec.append(h);
+    it.slides.forEach((sl, n) => {
+      const btn = document.createElement('button'); btn.className = 'slide';
+      btn.dataset.i = i; btn.dataset.s = n;
+      const lab = document.createElement('b'); lab.textContent = sl.label;
+      const first = document.createElement('span'); first.textContent = sl.lines.find(l => l) || '';
+      btn.append(lab, first);
+      btn.addEventListener('click', () => act('goto', i, n));
+      sec.append(btn);
+    });
+    list.append(sec);
+  });
+}
+
+function render(s) {
+  state = s;
+  const b = s.bundle;
+  if (!b) { return; }
+  $('#svcTitle').textContent = `${b.service.date} ${b.service.time}` + (b.service.series ? ` · ${b.service.series}` : '');
+  $('#svcMeta').textContent = (b.service.reading ? b.service.reading + '. ' : '') +
+    (s.source === 'cache' ? 'Using the copy saved on this computer' : 'Synced from Connexion');
+  if (b.hash !== listHash) { buildList(b); listHash = b.hash; }
+  document.querySelectorAll('.slide').forEach(el => {
+    const cur = +el.dataset.i === s.item && +el.dataset.s === s.slide;
+    el.classList.toggle('current', cur);
+    if (cur && s.mode === 'live') el.scrollIntoView({ block: 'nearest' });
+  });
+  const nx = nextSlide(s);
+  $('#nextText').textContent = nx ? nx.label + '\n' + nx.lines.filter(l => l).join('\n') : 'End of service';
+  $('#bBlank').classList.toggle('active', s.mode === 'blank');
+  $('#bLogo').classList.toggle('active', s.mode === 'logo');
+  $('#bLive').classList.toggle('active', s.mode === 'live');
+}
+
+const es = new EventSource('/api/events');
+es.onopen = () => { $('#conn').textContent = 'Connected'; $('#conn').className = ''; };
+es.onerror = () => { $('#conn').textContent = 'Reconnecting…'; $('#conn').className = 'bad'; };
+es.onmessage = e => render(JSON.parse(e.data));
+loadCached();
+</script>
+</body>
+</html>

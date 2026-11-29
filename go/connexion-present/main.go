@@ -1,0 +1,348 @@
+package main
+
+import (
+	"embed"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io/fs"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+//go:embed web
+var webFS embed.FS
+
+type Config struct {
+	BaseURL string `json:"base_url"`
+	Token   string `json:"token"`
+	Listen  string `json:"listen"`
+	DataDir string `json:"data_dir"`
+}
+
+type App struct {
+	cfg    Config
+	hub    *Hub
+	client *http.Client
+}
+
+func main() {
+	cfgPath := flag.String("config", "config.json", "path to the config file")
+	flag.Parse()
+
+	absCfg, err := filepath.Abs(*cfgPath)
+	if err != nil {
+		log.Fatal(err)
+	}
+	cfg, err := loadConfig(absCfg)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(cfg.DataDir, "bundles"), 0o755); err != nil {
+		log.Fatal(err)
+	}
+
+	app := &App{cfg: cfg, hub: NewHub(), client: &http.Client{Timeout: 20 * time.Second}}
+	app.resumeLast()
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", app.page("web/control.html"))
+	mux.HandleFunc("GET /output", app.page("web/output.html"))
+	mux.HandleFunc("GET /logo.png", app.logo)
+	mux.HandleFunc("GET /api/events", app.hub.serveEvents)
+	mux.HandleFunc("GET /api/state", app.handleState)
+	mux.HandleFunc("GET /api/cached", app.handleCached)
+	mux.HandleFunc("POST /api/sync", app.handleSync)
+	mux.HandleFunc("POST /api/load", app.handleLoad)
+	mux.HandleFunc("POST /api/control", app.handleControl)
+
+	ln, err := net.Listen("tcp", cfg.Listen)
+	if err != nil {
+		log.Fatalf("Can't listen on %s: %v\n"+
+			"Another copy of Connexion Present may still be running (try: pkill -f connexion-present),\n"+
+			"or change \"listen\" in %s to another port.", cfg.Listen, err, absCfg)
+	}
+
+	host := cfg.Listen
+	if strings.HasPrefix(host, ":") {
+		host = "localhost" + host
+	}
+	fmt.Println("Connexion Present is running")
+	fmt.Println("  Config:   " + absCfg)
+	fmt.Println("  Data:     " + cfg.DataDir)
+	fmt.Printf("  Connexion: %s (token set: %v)\n", cfg.BaseURL, cfg.Token != "")
+	fmt.Println("  Control:  http://" + host + "/")
+	fmt.Println("  Output:   http://" + host + "/output")
+	fmt.Println("  OBS:      http://" + host + "/output?mode=transparent")
+	if strings.HasPrefix(cfg.Listen, "127.") || strings.HasPrefix(cfg.Listen, "localhost") {
+		fmt.Println("  (this PC only; set \"listen\": \":8080\" in config.json to allow phones)")
+	}
+
+	log.Fatal(http.Serve(ln, mux))
+}
+
+func loadConfig(path string) (Config, error) {
+	cfg := Config{Listen: "127.0.0.1:8080", DataDir: "data"}
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		tmpl := Config{BaseURL: "https://your-connexion-site.example", Token: "", Listen: cfg.Listen, DataDir: cfg.DataDir}
+		out, _ := json.MarshalIndent(tmpl, "", "  ")
+		if werr := os.WriteFile(path, out, 0o600); werr != nil {
+			return cfg, werr
+		}
+		return cfg, fmt.Errorf("created %s: set base_url and token (from Connexion's presentation_token setting), then start again", path)
+	}
+	if err != nil {
+		return cfg, err
+	}
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		return cfg, fmt.Errorf("%s: %w", path, err)
+	}
+	cfg.BaseURL = strings.TrimRight(cfg.BaseURL, "/")
+	if !filepath.IsAbs(cfg.DataDir) {
+		cfg.DataDir = filepath.Join(filepath.Dir(path), cfg.DataDir)
+	}
+	return cfg, nil
+}
+
+// ── Pages ───────────────────────────────────────────────────────────────────
+
+func (a *App) page(name string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		b, err := fs.ReadFile(webFS, name)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Write(b)
+	}
+}
+
+// logo.png is optional: drop a file called logo.png in the data folder.
+func (a *App) logo(w http.ResponseWriter, r *http.Request) {
+	p := filepath.Join(a.cfg.DataDir, "logo.png")
+	if _, err := os.Stat(p); err != nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	http.ServeFile(w, r, p)
+}
+
+// ── API ─────────────────────────────────────────────────────────────────────
+
+func (a *App) handleState(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(a.hub.Snapshot())
+}
+
+func (a *App) handleSync(w http.ResponseWriter, r *http.Request) {
+	id, ok := readServiceID(w, r)
+	if !ok {
+		return
+	}
+	b, raw, err := a.fetchBundle(id)
+	if err != nil {
+		httpError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	if err := a.saveBundle(id, raw); err != nil {
+		log.Printf("could not cache service %d: %v", id, err)
+	}
+	a.hub.SetBundle(b, "cloud")
+	a.saveLast(id)
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+func (a *App) handleLoad(w http.ResponseWriter, r *http.Request) {
+	id, ok := readServiceID(w, r)
+	if !ok {
+		return
+	}
+	b, err := a.loadBundle(id)
+	if err != nil {
+		httpError(w, http.StatusNotFound, "That service isn't cached on this computer yet")
+		return
+	}
+	a.hub.SetBundle(b, "cache")
+	a.saveLast(id)
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+func (a *App) handleControl(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Action string `json:"action"`
+		Item   int    `json:"item"`
+		Slide  int    `json:"slide"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httpError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+	if err := a.hub.Control(req.Action, req.Item, req.Slide); err != nil {
+		httpError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+func (a *App) handleCached(w http.ResponseWriter, r *http.Request) {
+	type entry struct {
+		ID    int    `json:"id"`
+		Date  string `json:"date"`
+		Time  string `json:"time"`
+		Items int    `json:"items"`
+	}
+	list := []entry{}
+	files, _ := filepath.Glob(filepath.Join(a.cfg.DataDir, "bundles", "service-*.json"))
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		var b Bundle
+		if json.Unmarshal(raw, &b) != nil {
+			continue
+		}
+		list = append(list, entry{b.Service.ID, b.Service.Date, b.Service.Time, len(b.Items)})
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].Date != list[j].Date {
+			return list[i].Date > list[j].Date
+		}
+		return list[i].Time < list[j].Time
+	})
+	writeJSON(w, list)
+}
+
+// ── Connexion sync and local cache ──────────────────────────────────────────
+
+func (a *App) fetchBundle(id int) (*Bundle, []byte, error) {
+	if strings.Contains(a.cfg.BaseURL, "your-connexion-site") || a.cfg.BaseURL == "" {
+		return nil, nil, errors.New("base_url in the config file still isn't set. Edit it and restart")
+	}
+	if a.cfg.Token == "" {
+		return nil, nil, errors.New("token in the config file is empty. Edit it and restart")
+	}
+	url := fmt.Sprintf("%s/api/presentation/services/%d/bundle", a.cfg.BaseURL, id)
+	req, _ := http.NewRequest("GET", url, nil)
+	req.Header.Set("Authorization", "Bearer "+a.cfg.Token)
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := a.client.Do(req)
+	if err != nil {
+		return nil, nil, errors.New("Couldn't reach Connexion. Check the internet connection, or load a cached copy")
+	}
+	defer resp.Body.Close()
+
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized:
+		return nil, nil, errors.New("Connexion rejected the token. Check presentation_token in settings and config.json")
+	case resp.StatusCode == http.StatusNotFound:
+		return nil, nil, errors.New("Service not found, or the presentation module is switched off in Connexion")
+	case resp.StatusCode != http.StatusOK:
+		return nil, nil, fmt.Errorf("Connexion returned an error (HTTP %d)", resp.StatusCode)
+	}
+
+	raw := make([]byte, 0, 64*1024)
+	buf := make([]byte, 32*1024)
+	for {
+		n, rerr := resp.Body.Read(buf)
+		raw = append(raw, buf[:n]...)
+		if len(raw) > 20<<20 {
+			return nil, nil, errors.New("Bundle is unexpectedly large")
+		}
+		if rerr != nil {
+			break
+		}
+	}
+
+	var b Bundle
+	if err := json.Unmarshal(raw, &b); err != nil {
+		return nil, nil, errors.New("Connexion sent a response this app can't read")
+	}
+	if b.Version != 1 {
+		return nil, nil, fmt.Errorf("Bundle version %d isn't supported by this app. Update Connexion Present", b.Version)
+	}
+	return &b, raw, nil
+}
+
+func (a *App) bundlePath(id int) string {
+	return filepath.Join(a.cfg.DataDir, "bundles", "service-"+strconv.Itoa(id)+".json")
+}
+
+func (a *App) saveBundle(id int, raw []byte) error {
+	tmp := a.bundlePath(id) + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, a.bundlePath(id)) // atomic: never leaves a half-written cache
+}
+
+func (a *App) loadBundle(id int) (*Bundle, error) {
+	raw, err := os.ReadFile(a.bundlePath(id))
+	if err != nil {
+		return nil, err
+	}
+	var b Bundle
+	if err := json.Unmarshal(raw, &b); err != nil {
+		return nil, err
+	}
+	return &b, nil
+}
+
+func (a *App) lastPath() string { return filepath.Join(a.cfg.DataDir, "last.txt") }
+
+func (a *App) saveLast(id int) {
+	os.WriteFile(a.lastPath(), []byte(strconv.Itoa(id)), 0o644)
+}
+
+// resumeLast reloads the previous service from disk so a restart mid-week
+// (or with no internet) still has something ready.
+func (a *App) resumeLast() {
+	raw, err := os.ReadFile(a.lastPath())
+	if err != nil {
+		return
+	}
+	id, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil {
+		return
+	}
+	if b, err := a.loadBundle(id); err == nil {
+		a.hub.SetBundle(b, "cache")
+		log.Printf("resumed service %d from cache", id)
+	}
+}
+
+// ── helpers ─────────────────────────────────────────────────────────────────
+
+func readServiceID(w http.ResponseWriter, r *http.Request) (int, bool) {
+	var req struct {
+		ServiceID int `json:"service_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.ServiceID <= 0 {
+		httpError(w, http.StatusBadRequest, "Enter a service ID")
+		return 0, false
+	}
+	return req.ServiceID, true
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(v)
+}
+
+func httpError(w http.ResponseWriter, code int, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": msg})
+}

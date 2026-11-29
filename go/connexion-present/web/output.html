@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Output</title>
+<style>
+  :root { --bg: #000; --fg: #fff; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--fg);
+    font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  }
+  body.transparent { background: transparent; }
+
+  #box { position: absolute; inset: 5vh 6vw; display: flex; align-items: center; justify-content: center; }
+  #text {
+    width: 100%; text-align: center; font-weight: 600; line-height: 1.22;
+    text-shadow: 0 .04em .1em rgba(0,0,0,.55); overflow-wrap: break-word;
+  }
+  #text .line { display: block; }
+  #text p { margin: 0 0 .55em; }
+  #text p:last-child { margin-bottom: 0; }
+  #text.title { font-weight: 700; }
+
+  #logo { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; }
+  #logo img { max-width: 70%; max-height: 70%; }
+
+  body.blank #box { display: none; }
+  body.logo #box { display: none; }
+  body.logo #logo { display: flex; }
+</style>
+</head>
+<body>
+  <div id="box"><div id="text"></div></div>
+  <div id="logo"><img src="/logo.png" alt="" onerror="this.style.display='none'"></div>
+
+<script>
+const q = new URLSearchParams(location.search);
+if (q.get('mode') === 'transparent') document.body.classList.add('transparent');
+
+const box = document.getElementById('box');
+const text = document.getElementById('text');
+let state = null;
+
+function currentSlide(s) {
+  const it = s.bundle && s.bundle.items[s.item];
+  return it && it.slides[s.slide];
+}
+
+// Largest font size at which the slide still fits its box.
+function fit() {
+  let lo = 8;
+  let hi = Math.min(box.clientHeight * 0.14, box.clientWidth / 3);
+  for (let i = 0; i < 12; i++) {
+    const mid = (lo + hi) / 2;
+    text.style.fontSize = mid + 'px';
+    if (text.scrollHeight <= box.clientHeight && text.scrollWidth <= box.clientWidth) lo = mid;
+    else hi = mid;
+  }
+  text.style.fontSize = lo + 'px';
+}
+
+function render(s) {
+  state = s;
+  const sl = currentSlide(s);
+  const mode = (s.mode === 'live' && !sl) ? 'blank' : s.mode;
+  document.body.classList.toggle('blank', mode === 'blank');
+  document.body.classList.toggle('logo', mode === 'logo');
+  if (mode !== 'live') return;   // keep the last slide in place, hidden
+
+  text.replaceChildren();
+  text.className = sl.kind === 'title' ? 'title' : '';
+  if (sl.flow === 'paragraphs') {
+    sl.lines.forEach(l => { const p = document.createElement('p'); p.textContent = l; text.append(p); });
+  } else {
+    sl.lines.forEach(l => {
+      const d = document.createElement('span');
+      d.className = 'line';
+      d.textContent = l || '\u00a0';
+      text.append(d);
+    });
+  }
+  fit();
+}
+
+// EventSource reconnects by itself; the last slide stays on screen if the
+// local connection ever drops.
+const es = new EventSource('/api/events');
+es.onmessage = e => render(JSON.parse(e.data));
+window.addEventListener('resize', () => { if (state) render(state); });
+</script>
+</body>
+</html>
