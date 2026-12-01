@@ -1,0 +1,6 @@
+{
+  "base_url": "http://connexion.local",
+  "token": "0794999139",
+  "listen": ":8080",
+  "data_dir": "data"
+}

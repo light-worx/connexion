@@ -12,7 +12,7 @@
 /.vscode
 /.zed
 /auth.json
-/go/data/bundles
+/go/connexion-present/data/bundles
 /node_modules
 /public/build
 /public/hot

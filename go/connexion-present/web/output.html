@@ -27,6 +27,10 @@
   #logo { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; }
   #logo img { max-width: 70%; max-height: 70%; }
 
+  #hint { position: fixed; left: 50%; bottom: 4vh; transform: translateX(-50%); display: none; z-index: 9;
+    background: rgba(0,0,0,.8); color: #fff; padding: .6em 1.1em; border-radius: 8px;
+    font: 16px "Segoe UI", system-ui, sans-serif; border: 1px solid rgba(255,255,255,.35); }
+  :fullscreen { cursor: none; }
   body.blank #box { display: none; }
   body.logo #box { display: none; }
   body.logo #logo { display: flex; }
@@ -34,6 +38,7 @@
 </head>
 <body>
   <div id="box"><div id="text"></div></div>
+  <div id="hint">Click this window (or press F) to go full screen</div>
   <div id="logo"><img src="/logo.png" alt="" onerror="this.style.display='none'"></div>
 
 <script>
@@ -84,6 +89,22 @@ function render(s) {
   }
   fit();
 }
+
+// Full screen. The hint only shows in a pop-up opened from the control page,
+// so it never appears in the preview or in OBS.
+const hint = document.getElementById('hint');
+const topLevel = window.parent === window;
+const isProjector = topLevel && !!window.opener;
+function updateHint() { hint.style.display = (isProjector && !document.fullscreenElement) ? 'block' : 'none'; }
+function goFull() {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+}
+if (topLevel && q.get('mode') !== 'transparent') {
+  document.addEventListener('click', goFull);
+  document.addEventListener('keydown', e => { if (e.key === 'f' || e.key === 'F') goFull(); });
+}
+document.addEventListener('fullscreenchange', () => { updateHint(); if (state) render(state); });
+updateHint();
 
 // EventSource reconnects by itself; the last slide stays on screen if the
 // local connection ever drops.

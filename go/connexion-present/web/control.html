@@ -37,9 +37,16 @@
 
   #list { max-height: calc(100vh - 9rem); overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
   @media (max-width: 800px) { #list { max-height: none; } }
-  .item h3 { margin: 0; padding: .6rem .8rem; font-size: .95rem; font-weight: 600;
-    background: var(--bg); border-bottom: 1px solid var(--line); position: sticky; top: 0; }
-  .item h3 span { color: var(--mute); font-weight: 400; margin-left: .4rem; }
+  .item h3 { margin: 0; font-size: .95rem; font-weight: 600; position: sticky; top: 0; z-index: 1;
+    background: var(--bg); border-bottom: 1px solid var(--line); }
+  .hdr { display: flex; width: 100%; align-items: center; gap: .55rem; text-align: left; border: 0;
+    border-radius: 0; background: transparent; padding: .6rem .8rem; font-weight: 600; }
+  .hdr .chev { color: var(--mute); width: .8em; transition: transform .12s; }
+  .item.open .hdr .chev { transform: rotate(90deg); }
+  .hdr .ttl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hdr .meta { color: var(--mute); font-weight: 400; font-size: .8rem; }
+  .item.current > h3 { box-shadow: inset 3px 0 0 var(--accent); }
+  .item:not(.open) .slide { display: none; }
   .slide { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line);
     border-radius: 0; background: transparent; padding: .5rem .8rem; }
   .slide b { display: block; font-size: .8rem; color: var(--mute); font-weight: 500; }
@@ -68,6 +75,10 @@
     <select id="cached" aria-label="Services saved on this computer"></select>
     <button id="loadCached" type="button">Load saved</button>
   </div>
+  <div class="row">
+    <select id="screenSel" aria-label="Projector screen" hidden></select>
+    <button id="openProj" type="button">Open on projector</button>
+  </div>
   <span id="conn">Connecting…</span>
 </header>
 <p id="msg" role="status"></p>
@@ -90,7 +101,8 @@
 
 <script>
 const $ = s => document.querySelector(s);
-let state = null, listHash = '';
+let state = null, listHash = '', lastItem = -1;
+const peek = new Set();   // collapsed items the operator has opened to look at
 
 async function post(path, body) {
   try {
@@ -144,8 +156,20 @@ function buildList(b) {
   list.replaceChildren();
   b.items.forEach((it, i) => {
     const sec = document.createElement('div'); sec.className = 'item';
-    const h = document.createElement('h3'); h.textContent = it.title;
-    const t = document.createElement('span'); t.textContent = it.type; h.append(t);
+    const h = document.createElement('h3');
+    const hdr = document.createElement('button'); hdr.className = 'hdr'; hdr.type = 'button';
+    const chev = document.createElement('span'); chev.className = 'chev'; chev.textContent = '▸'; chev.setAttribute('aria-hidden', 'true');
+    const ttl = document.createElement('span'); ttl.className = 'ttl'; ttl.textContent = it.title;
+    const meta = document.createElement('span'); meta.className = 'meta';
+    meta.textContent = `${it.type} · ${it.slides.length}`;
+    hdr.append(chev, ttl, meta);
+    // Opening another item only peeks at its slides; it never changes what is on screen.
+    hdr.addEventListener('click', () => {
+      if (!state || i === state.item) return;
+      peek.has(i) ? peek.delete(i) : peek.add(i);
+      render(state);
+    });
+    h.append(hdr);
     sec.append(h);
     it.slides.forEach((sl, n) => {
       const btn = document.createElement('button'); btn.className = 'slide';
@@ -168,6 +192,13 @@ function render(s) {
   $('#svcMeta').textContent = (b.service.reading ? b.service.reading + '. ' : '') +
     (s.source === 'cache' ? 'Using the copy saved on this computer' : 'Synced from Connexion');
   if (b.hash !== listHash) { buildList(b); listHash = b.hash; }
+  if (s.item !== lastItem) { peek.clear(); lastItem = s.item; }
+  document.querySelectorAll('.item').forEach((sec, i) => {
+    const open = i === s.item || peek.has(i);
+    sec.classList.toggle('current', i === s.item);
+    sec.classList.toggle('open', open);
+    sec.querySelector('.hdr').setAttribute('aria-expanded', open);
+  });
   document.querySelectorAll('.slide').forEach(el => {
     const cur = +el.dataset.i === s.item && +el.dataset.s === s.slide;
     el.classList.toggle('current', cur);
@@ -179,6 +210,51 @@ function render(s) {
   $('#bLogo').classList.toggle('active', s.mode === 'logo');
   $('#bLive').classList.toggle('active', s.mode === 'live');
 }
+
+// ── Projector window on a chosen screen (Chromium's Window Management API) ──
+let screens = null, projWin = null, details = null;
+
+async function loadScreens() {
+  if (!('getScreenDetails' in window)) return false;
+  try {
+    details = await window.getScreenDetails();
+  } catch { return false; }          // permission refused
+  screens = details.screens;
+  const sel = $('#screenSel');
+  sel.replaceChildren();
+  screens.forEach((s, i) => {
+    const here = s === details.currentScreen ? ' (this screen)' : '';
+    sel.add(new Option(`${s.label || 'Screen ' + (i + 1)} ${s.width}×${s.height}${here}`, i));
+  });
+  const other = screens.findIndex(s => s !== details.currentScreen);
+  sel.value = other >= 0 ? other : 0;
+  sel.hidden = screens.length < 2;
+  details.addEventListener('screenschange', loadScreens);
+  return true;
+}
+
+$('#openProj').addEventListener('click', async () => {
+  if (!screens) await loadScreens();
+  let feat = 'popup=yes,width=1280,height=720', label = '';
+  let x, y, w, h;
+  if (screens) {
+    const s = screens[+$('#screenSel').value] || screens[0];
+    x = s.availLeft ?? s.left; y = s.availTop ?? s.top;
+    w = s.availWidth ?? s.width; h = s.availHeight ?? s.height;
+    feat = `popup=yes,left=${x},top=${y},width=${w},height=${h}`;
+    label = s.label || 'the selected screen';
+  }
+  if (projWin && !projWin.closed) {          // reuse the existing window
+    if (screens) { try { projWin.moveTo(x, y); projWin.resizeTo(w, h); } catch {} }
+    projWin.focus();
+    say('Projector window moved. Click in it to go full screen', true);
+    return;
+  }
+  projWin = window.open('/output', 'cp-output', feat);
+  if (!projWin) { say('The browser blocked the pop-up. Allow pop-ups for this site, then click again', false); return; }
+  say(screens ? `Opened on ${label}. Click once in that window to go full screen`
+              : 'Opened. Drag it to the projector, then click in it to go full screen. (This browser can\'t choose the screen automatically; Chrome or Edge can.)', true);
+});
 
 const es = new EventSource('/api/events');
 es.onopen = () => { $('#conn').textContent = 'Connected'; $('#conn').className = ''; };
