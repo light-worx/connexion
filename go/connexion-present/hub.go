@@ -11,12 +11,34 @@ import (
 
 // ── Bundle: the contract with Connexion (SlideBuilder output) ───────────────
 
+type Verse struct {
+	N       int    `json:"n"`
+	Chapter int    `json:"chapter,omitempty"`
+	Text    string `json:"text"`
+}
+
+// MediaRef describes an image or video. Hash is a SHA-256; the local copy is
+// stored as <hash>.<ext> and served at /media/<hash>.<ext>.
+type MediaRef struct {
+	ID   int    `json:"id"`
+	Type string `json:"type"` // image | video
+	Mime string `json:"mime"`
+	Ext  string `json:"ext"`
+	Hash string `json:"hash"`
+	Size int64  `json:"size"`
+	Path string `json:"path"`
+	Loop bool   `json:"loop"`
+}
+
 type Slide struct {
-	ID    string   `json:"id"`
-	Kind  string   `json:"kind"`
-	Flow  string   `json:"flow,omitempty"`
-	Label string   `json:"label"`
-	Lines []string `json:"lines"`
+	ID     string    `json:"id"`
+	Kind   string    `json:"kind"` // text | title | media
+	Flow   string    `json:"flow,omitempty"`
+	Label  string    `json:"label"`
+	Ref    string    `json:"ref,omitempty"`
+	Lines  []string  `json:"lines"`
+	Verses []Verse   `json:"verses,omitempty"`
+	Media  *MediaRef `json:"media,omitempty"`
 }
 
 type Item struct {
@@ -46,14 +68,22 @@ type Bundle struct {
 
 // ── Live state shared with every connected screen ───────────────────────────
 
+// MediaState is the operator's video transport. Restart is a counter: every
+// change tells the output to jump back to the start.
+type MediaState struct {
+	Playing bool `json:"playing"`
+	Restart int  `json:"restart"`
+}
+
 type State struct {
-	Bundle   *Bundle `json:"bundle"`
-	Item     int     `json:"item"`
-	Slide    int     `json:"slide"`
-	Mode     string  `json:"mode"` // live | blank | logo
-	Rev      int     `json:"rev"`
-	Source   string  `json:"source"` // cloud | cache
-	SyncedAt string  `json:"synced_at"`
+	Bundle   *Bundle    `json:"bundle"`
+	Media    MediaState `json:"media"`
+	Item     int        `json:"item"`
+	Slide    int        `json:"slide"`
+	Mode     string     `json:"mode"` // live | blank | logo
+	Rev      int        `json:"rev"`
+	Source   string     `json:"source"` // cloud | cache
+	SyncedAt string     `json:"synced_at"`
 }
 
 type Hub struct {
@@ -64,7 +94,7 @@ type Hub struct {
 
 func NewHub() *Hub {
 	return &Hub{
-		state: State{Mode: "blank"},
+		state: State{Mode: "blank", Media: MediaState{Playing: true}},
 		subs:  map[chan []byte]struct{}{},
 	}
 }
@@ -85,6 +115,7 @@ func (h *Hub) SetBundle(b *Bundle, source string) {
 		h.clamp()
 	} else {
 		h.state.Item, h.state.Slide, h.state.Mode = 0, 0, "blank"
+		h.state.Media.Playing = true
 	}
 	h.state.Rev++
 	h.broadcastLocked()
@@ -124,19 +155,29 @@ func (h *Hub) Control(action string, item, slide int) error {
 			h.state.Slide = 0
 		}
 		h.state.Mode = "live"
+		h.state.Media.Playing = true
 	case "previtem":
 		if h.state.Item > 0 {
 			h.state.Item--
 			h.state.Slide = 0
 		}
 		h.state.Mode = "live"
+		h.state.Media.Playing = true
 	case "goto":
 		if item < 0 || item >= len(b.Items) || slide < 0 || slide >= len(b.Items[item].Slides) {
 			return errors.New("slide out of range")
 		}
 		h.state.Item, h.state.Slide, h.state.Mode = item, slide, "live"
+		h.state.Media.Playing = true
 	case "blank", "logo", "live":
 		h.state.Mode = action
+	case "play":
+		h.state.Media.Playing = true
+	case "pause":
+		h.state.Media.Playing = false
+	case "restart":
+		h.state.Media.Restart++
+		h.state.Media.Playing = true
 	default:
 		return fmt.Errorf("unknown action %q", action)
 	}
@@ -165,6 +206,7 @@ func (h *Hub) step(d int) {
 		}
 	}
 	h.state.Item, h.state.Slide, h.state.Mode = i, s, "live"
+	h.state.Media.Playing = true // a new slide's video starts playing
 }
 
 func (h *Hub) Snapshot() []byte {

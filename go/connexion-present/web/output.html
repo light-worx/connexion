@@ -23,6 +23,14 @@
   #text p { margin: 0 0 .55em; }
   #text p:last-child { margin-bottom: 0; }
   #text.title { font-weight: 700; }
+  #text.verses { text-align: left; font-weight: 500; line-height: 1.3; }
+  #text.verses sup { font-size: .55em; font-weight: 600; opacity: .8; margin-right: .15em; vertical-align: top; position: relative; top: .15em; }
+  #text .ref { margin-top: .9em; font-size: .5em; font-weight: 500; opacity: .85; text-align: left; }
+
+  #media { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; }
+  #media img, #media video { width: 100%; height: 100%; object-fit: contain; }
+  body.showmedia #box { display: none; }
+  body.showmedia #media { display: flex; }
 
   #logo { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; }
   #logo img { max-width: 70%; max-height: 70%; }
@@ -31,14 +39,16 @@
     background: rgba(0,0,0,.8); color: #fff; padding: .6em 1.1em; border-radius: 8px;
     font: 16px "Segoe UI", system-ui, sans-serif; border: 1px solid rgba(255,255,255,.35); }
   :fullscreen { cursor: none; }
-  body.blank #box { display: none; }
-  body.logo #box { display: none; }
+
+  body.blank #box, body.blank #media { display: none; }
+  body.logo #box, body.logo #media { display: none; }
   body.logo #logo { display: flex; }
 </style>
 </head>
 <body>
   <div id="box"><div id="text"></div></div>
-  <div id="hint">Click this window (or press F) to go full screen</div>
+  <div id="media"></div>
+  <div id="hint"></div>
   <div id="logo"><img src="/logo.png" alt="" onerror="this.style.display='none'"></div>
 
 <script>
@@ -47,7 +57,13 @@ if (q.get('mode') === 'transparent') document.body.classList.add('transparent');
 
 const box = document.getElementById('box');
 const text = document.getElementById('text');
-let state = null;
+const mediaEl = document.getElementById('media');
+const hint = document.getElementById('hint');
+
+const topLevel = window.parent === window;      // false inside the control page's preview
+const isProjector = topLevel && !!window.opener; // the pop-up opened from the control page
+
+let state = null, shownKey = null, video = null, lastRestart = 0, needsSound = false;
 
 function currentSlide(s) {
   const it = s.bundle && s.bundle.items[s.item];
@@ -56,6 +72,7 @@ function currentSlide(s) {
 
 // Largest font size at which the slide still fits its box.
 function fit() {
+  if (!box.clientHeight) return;
   let lo = 8;
   let hi = Math.min(box.clientHeight * 0.14, box.clientWidth / 3);
   for (let i = 0; i < 12; i++) {
@@ -67,50 +84,116 @@ function fit() {
   text.style.fontSize = lo + 'px';
 }
 
-function render(s) {
-  state = s;
-  const sl = currentSlide(s);
-  const mode = (s.mode === 'live' && !sl) ? 'blank' : s.mode;
-  document.body.classList.toggle('blank', mode === 'blank');
-  document.body.classList.toggle('logo', mode === 'logo');
-  if (mode !== 'live') return;   // keep the last slide in place, hidden
-
+function buildText(sl) {
   text.replaceChildren();
-  text.className = sl.kind === 'title' ? 'title' : '';
-  if (sl.flow === 'paragraphs') {
-    sl.lines.forEach(l => { const p = document.createElement('p'); p.textContent = l; text.append(p); });
+  text.className = sl.kind === 'title' ? 'title' : (sl.flow === 'verses' ? 'verses' : '');
+  const lines = sl.lines || [];
+
+  if (sl.flow === 'verses' && sl.verses) {
+    const p = document.createElement('p');
+    sl.verses.forEach(v => {
+      const n = document.createElement('sup'); n.textContent = v.n;
+      p.append(n, document.createTextNode(v.text + ' '));
+    });
+    text.append(p);
+    if (sl.ref) { const r = document.createElement('div'); r.className = 'ref'; r.textContent = sl.ref; text.append(r); }
+  } else if (sl.flow === 'paragraphs') {
+    lines.forEach(l => { const p = document.createElement('p'); p.textContent = l; text.append(p); });
   } else {
-    sl.lines.forEach(l => {
-      const d = document.createElement('span');
-      d.className = 'line';
-      d.textContent = l || '\u00a0';
-      text.append(d);
+    lines.forEach(l => {
+      const d = document.createElement('span'); d.className = 'line';
+      d.textContent = l || '\u00a0'; text.append(d);
     });
   }
   fit();
 }
 
-// Full screen. The hint only shows in a pop-up opened from the control page,
-// so it never appears in the preview or in OBS.
-const hint = document.getElementById('hint');
-const topLevel = window.parent === window;
-const isProjector = topLevel && !!window.opener;
-function updateHint() { hint.style.display = (isProjector && !document.fullscreenElement) ? 'block' : 'none'; }
+function dropVideo() {
+  if (video) { video.pause(); video.removeAttribute('src'); video.load(); }
+  video = null;
+  mediaEl.replaceChildren();
+}
+
+function buildMedia(sl, s) {
+  dropVideo();
+  const m = sl.media;
+  const url = '/media/' + m.hash + '.' + m.ext;
+  if (m.type === 'video') {
+    const v = document.createElement('video');
+    v.src = url; v.playsInline = true; v.preload = 'auto'; v.loop = !!m.loop;
+    v.muted = !topLevel;                      // the control page's preview stays silent
+    mediaEl.append(v);
+    video = v;
+    lastRestart = s.media.restart;
+    needsSound = false;
+  } else {
+    const img = document.createElement('img'); img.src = url; img.alt = '';
+    mediaEl.append(img);
+  }
+}
+
+function applyVideo(s, live) {
+  if (!video) return;
+  if (s.media.restart !== lastRestart) { lastRestart = s.media.restart; video.currentTime = 0; }
+  if (live && s.media.playing) {
+    const p = video.play();
+    if (p && p.catch) p.catch(() => {
+      // The browser refused sound without a click: play silently and say so.
+      if (!video.muted) { video.muted = true; needsSound = true; updateHint(); video.play().catch(() => {}); }
+    });
+  } else {
+    video.pause();
+  }
+}
+
+function render(s) {
+  state = s;
+  const sl = currentSlide(s);
+  const mode = (s.mode === 'live' && !sl) ? 'blank' : s.mode;
+  const live = mode === 'live';
+  document.body.classList.toggle('blank', mode === 'blank');
+  document.body.classList.toggle('logo', mode === 'logo');
+
+  if (live) {
+    document.body.classList.toggle('showmedia', sl.kind === 'media');
+    const key = s.bundle.hash + ':' + s.item + ':' + s.slide;
+    if (key !== shownKey) {
+      shownKey = key;
+      if (sl.kind === 'media') buildMedia(sl, s);
+      else { dropVideo(); buildText(sl); }
+    }
+  }
+  applyVideo(s, live);   // pauses while blanked, resumes when shown again
+}
+
+// ── Full screen and the short-lived hint (projector pop-up only) ────────────
+const hintUntil = Date.now() + 6000;
+function updateHint() {
+  let msg = '';
+  if (isProjector && needsSound) msg = 'Click this window to turn the sound on';
+  else if (isProjector && !document.fullscreenElement && Date.now() < hintUntil) msg = 'Click this window (or press F) to go full screen';
+  hint.textContent = msg;
+  hint.style.display = msg ? 'block' : 'none';
+}
 function goFull() {
   if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
 }
+document.addEventListener('click', () => {
+  if (video && needsSound) { video.muted = false; needsSound = false; updateHint(); }
+});
 if (topLevel && q.get('mode') !== 'transparent') {
   document.addEventListener('click', goFull);
   document.addEventListener('keydown', e => { if (e.key === 'f' || e.key === 'F') goFull(); });
 }
-document.addEventListener('fullscreenchange', () => { updateHint(); if (state) render(state); });
+document.addEventListener('fullscreenchange', updateHint);
+window.addEventListener('resize', () => { if (state && !document.body.classList.contains('showmedia')) fit(); });
 updateHint();
+setTimeout(updateHint, 6100);
 
 // EventSource reconnects by itself; the last slide stays on screen if the
 // local connection ever drops.
 const es = new EventSource('/api/events');
 es.onmessage = e => render(JSON.parse(e.data));
-window.addEventListener('resize', () => { if (state) render(state); });
 </script>
 </body>
 </html>

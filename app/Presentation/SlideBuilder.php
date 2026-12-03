@@ -2,15 +2,19 @@
 
 namespace App\Presentation;
 
+use App\Models\BibleVersion;
+use App\Models\MediaFile;
 use App\Models\Prayer;
 use App\Models\Service;
 use App\Models\Song;
+use App\Presentation\Bible\BibleText;
 
 class SlideBuilder
 {
     public function __construct(
-        protected int $songLines = 4,
-        protected int $prayerChars = 250,
+        protected int $songLines = 4,      // max lines per song slide
+        protected int $prayerChars = 250,  // soft max characters per prayer slide
+        protected int $verseChars = 350,   // soft max characters per Bible slide
     ) {}
 
     public function build(Service $service): array
@@ -22,22 +26,56 @@ class SlideBuilder
             ->get()->keyBy('id');
         $prayers = Prayer::whereIn('id', $setitems->where('content_type', 'prayer')->pluck('content_id'))
             ->get()->keyBy('id');
+        $media = MediaFile::whereIn('id', $setitems->where('content_type', 'media')->pluck('content_id'))
+            ->get()->keyBy('id');
+
+        $versions = BibleVersion::where('verse_count', '>', 0)->get()->keyBy('id');
+        $default  = $versions->firstWhere('is_default', true) ?? $versions->first();
 
         $items = [];
         foreach ($setitems as $si) {
-            $song   = $si->content_type === 'song' ? $songs->get($si->content_id) : null;
-            $prayer = $si->content_type === 'prayer' ? $prayers->get($si->content_id) : null;
+            $title  = $si->title ?: ucfirst((string) $si->content_type);
+            $slides = null;
 
-            if ($song) {
-                $title  = $song->title;
-                $slides = $this->songSlides($song);
-            } elseif ($prayer) {
-                $title  = $prayer->title;
-                $slides = $this->prayerSlides($prayer);
-            } else {
-                $title  = $si->title ?: ucfirst((string) $si->content_type);
-                $slides = [['kind' => 'title', 'label' => $title, 'lines' => array_filter([$title, $si->subtitle])]];
+            switch ($si->content_type) {
+                case 'song':
+                    if ($song = $songs->get($si->content_id)) {
+                        $title  = $song->title;
+                        $slides = $this->songSlides($song);
+                    }
+                    break;
+
+                case 'prayer':
+                    if ($prayer = $prayers->get($si->content_id)) {
+                        $title  = $prayer->title;
+                        $slides = $this->prayerSlides($prayer);
+                    }
+                    break;
+
+                case 'media':
+                    if (($file = $media->get($si->content_id)) && $file->hash) {
+                        $title  = $file->title;
+                        $slides = $this->mediaSlides($file);
+                    }
+                    break;
+
+                case 'bible':   // title holds the reference, content_id the version
+                    $title  = trim((string) $si->title);
+                    $slides = $this->bibleSlides($title, $versions->get($si->content_id) ?? $default);
+                    break;
+
+                case 'reading': // the "Bible reading" item; the reference is in the subtitle
+                    $ref    = trim((string) $si->subtitle);
+                    $slides = $ref !== '' ? $this->bibleSlides($ref, $default) : null;
+                    break;
             }
+
+            // Anything we can't turn into slides becomes a simple title slide.
+            $slides ??= [[
+                'kind'  => 'title',
+                'label' => $title,
+                'lines' => array_values(array_filter([$title, $si->subtitle])),
+            ]];
 
             foreach ($slides as $n => &$slide) {
                 $slide['id'] = "{$si->id}-{$n}";
@@ -69,6 +107,39 @@ class SlideBuilder
         ];
     }
 
+    // ── Media ────────────────────────────────────────────────────────────
+
+    protected function mediaSlides(MediaFile $file): array
+    {
+        return [[
+            'kind'  => 'media',
+            'label' => $file->title,
+            'lines' => [],
+            'media' => [
+                'id'   => $file->id,
+                'type' => $file->type,
+                'mime' => $file->mime,
+                'ext'  => $file->ext,
+                'hash' => $file->hash,
+                'size' => $file->size,
+                // relative, so the local app joins it to whatever address it uses for Connexion
+                'path' => route('presentation.media', $file->id, false),
+                'loop' => (bool) $file->loop,
+            ],
+        ]];
+    }
+
+    // ── Bible ────────────────────────────────────────────────────────────
+
+    protected function bibleSlides(string $reference, ?BibleVersion $version): ?array
+    {
+        if ($reference === '' || ! $version) {
+            return null;
+        }
+
+        return BibleText::slidesFor($reference, $version, $this->verseChars);
+    }
+
     // ── Songs ────────────────────────────────────────────────────────────
 
     protected function songSlides(Song $song): array
@@ -84,16 +155,11 @@ class SlideBuilder
         $slides = [];
         foreach ($order as $key) {
             foreach ($this->chunkSection($sections[$key]) as $lines) {
-                $slides[] = [
-                    'kind' => 'text', 
-                    'label' => $this->label($key), 
-                    'lines' => $lines,
-                    'flow' => 'lines'
-                ];
+                $slides[] = ['kind' => 'text', 'flow' => 'lines', 'label' => $this->label($key), 'lines' => $lines];
             }
         }
 
-        return $slides ?: [['kind' => 'title', 'label' => $song->title, 'lines' => [$song->title], 'flow' => 'lines']];
+        return $slides ?: [['kind' => 'title', 'label' => $song->title, 'lines' => [$song->title]]];
     }
 
     /** Parses "{V1}" section markers; strips "[G]" chords. */
@@ -157,6 +223,7 @@ class SlideBuilder
     }
 
     // ── Prayers ──────────────────────────────────────────────────────────
+
     protected function prayerSlides(Prayer $prayer): array
     {
         $html = preg_replace(['#</p>#i', '#<br\s*/?>#i'], ["\n\n", "\n"], (string) $prayer->words);

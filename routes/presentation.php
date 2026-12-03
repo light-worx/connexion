@@ -5,3 +5,6 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/api/presentation/services/{service}/bundle', [BundleController::class, 'show'])
     ->name('presentation.bundle');
+
+Route::get('/api/presentation/media/{media}', [BundleController::class, 'media'])
+    ->name('presentation.media');

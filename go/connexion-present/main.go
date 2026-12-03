@@ -57,6 +57,7 @@ func main() {
 	mux.HandleFunc("GET /{$}", app.page("web/control.html"))
 	mux.HandleFunc("GET /output", app.page("web/output.html"))
 	mux.HandleFunc("GET /logo.png", app.logo)
+	mux.HandleFunc("GET /media/{name}", app.handleMedia)
 	mux.HandleFunc("GET /api/events", app.hub.serveEvents)
 	mux.HandleFunc("GET /api/state", app.handleState)
 	mux.HandleFunc("GET /api/cached", app.handleCached)
@@ -158,9 +159,11 @@ func (a *App) handleSync(w http.ResponseWriter, r *http.Request) {
 	if err := a.saveBundle(id, raw); err != nil {
 		log.Printf("could not cache service %d: %v", id, err)
 	}
+	rep := a.syncMedia(b) // fetch media before the bundle goes live
 	a.hub.SetBundle(b, "cloud")
 	a.saveLast(id)
-	writeJSON(w, map[string]any{"ok": true})
+	note, good := rep.note()
+	writeJSON(w, map[string]any{"ok": true, "note": note, "warn": !good})
 }
 
 func (a *App) handleLoad(w http.ResponseWriter, r *http.Request) {
@@ -175,7 +178,11 @@ func (a *App) handleLoad(w http.ResponseWriter, r *http.Request) {
 	}
 	a.hub.SetBundle(b, "cache")
 	a.saveLast(id)
-	writeJSON(w, map[string]any{"ok": true})
+	note, warn := "Loaded the saved copy", false
+	if n := a.missingMedia(b); n > 0 {
+		note, warn = fmt.Sprintf("Loaded the saved copy, but %d media file(s) aren't on this computer. Sync while online to fetch them", n), true
+	}
+	writeJSON(w, map[string]any{"ok": true, "note": note, "warn": warn})
 }
 
 func (a *App) handleControl(w http.ResponseWriter, r *http.Request) {

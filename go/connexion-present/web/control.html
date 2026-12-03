@@ -58,6 +58,9 @@
   #buttons { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0; }
   #buttons .big { flex: 1 1 8rem; padding: .9rem; font-size: 1.05rem; }
   #buttons button.active { border-color: var(--accent); color: var(--accent); }
+  #mediaBtns { display: flex; gap: .5rem; margin: 0 0 .75rem; }
+  #mediaBtns .big { flex: 1 1 8rem; padding: .7rem; }
+  #mediaBtns[hidden] { display: none; }
   #next { border: 1px solid var(--line); border-radius: 8px; padding: .6rem .9rem; background: var(--panel); }
   #next h2 { margin: 0 0 .3rem; font-size: .85rem; color: var(--mute); font-weight: 500; }
   #nextText { white-space: pre-line; }
@@ -94,6 +97,10 @@
       <button data-act="logo" id="bLogo">Logo</button>
       <button data-act="live" id="bLive">Show</button>
     </div>
+    <div id="mediaBtns" hidden>
+      <button class="big" id="bPlay" data-act="pause">Pause video</button>
+      <button class="big" data-act="restart">Restart video</button>
+    </div>
     <div id="next"><h2>Next slide</h2><div id="nextText">–</div></div>
     <p class="hint">Keys: Right/Space/PageDown next, Left/PageUp back, B blank, L logo</p>
   </section>
@@ -109,7 +116,7 @@ async function post(path, body) {
     const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const j = await r.json();
     if (!j.ok) { say(j.error || 'Something went wrong', false); return false; }
-    return true;
+    return j;
   } catch { say('Lost contact with Connexion Present on this computer', false); return false; }
 }
 function say(t, ok) { const m = $('#msg'); m.textContent = t; m.className = ok ? 'ok' : ''; }
@@ -118,11 +125,14 @@ const act = (action, item = 0, slide = 0) => post('/api/control', { action, item
 $('#syncForm').addEventListener('submit', async e => {
   e.preventDefault();
   say('Syncing…', true);
-  if (await post('/api/sync', { service_id: +$('#svcId').value })) { say('Synced', true); loadCached(); }
+  const r = await post('/api/sync', { service_id: +$('#svcId').value });
+  if (r) { say(r.note || 'Synced', !r.warn); loadCached(); }
 });
 $('#loadCached').addEventListener('click', async () => {
   const id = +$('#cached').value;
-  if (id && await post('/api/load', { service_id: id })) say('Loaded saved copy', true);
+  if (!id) return;
+  const r = await post('/api/load', { service_id: id });
+  if (r) say(r.note || 'Loaded saved copy', !r.warn);
 });
 document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => act(b.dataset.act)));
 
@@ -133,6 +143,7 @@ document.addEventListener('keydown', e => {
   else if (['ArrowLeft', 'PageUp'].includes(k)) { e.preventDefault(); act('prev'); }
   else if (k === 'b' || k === 'B') act(state && state.mode === 'blank' ? 'live' : 'blank');
   else if (k === 'l' || k === 'L') act(state && state.mode === 'logo' ? 'live' : 'logo');
+  else if (k === 'p' || k === 'P') act(state && state.media && state.media.playing ? 'pause' : 'play');
 });
 
 async function loadCached() {
@@ -175,7 +186,8 @@ function buildList(b) {
       const btn = document.createElement('button'); btn.className = 'slide';
       btn.dataset.i = i; btn.dataset.s = n;
       const lab = document.createElement('b'); lab.textContent = sl.label;
-      const first = document.createElement('span'); first.textContent = sl.lines.find(l => l) || '';
+      const first = document.createElement('span');
+      first.textContent = sl.media ? (sl.media.type === 'video' ? 'Video' : 'Image') : ((sl.lines || []).find(l => l) || '');
       btn.append(lab, first);
       btn.addEventListener('click', () => act('goto', i, n));
       sec.append(btn);
@@ -205,7 +217,15 @@ function render(s) {
     if (cur && s.mode === 'live') el.scrollIntoView({ block: 'nearest' });
   });
   const nx = nextSlide(s);
-  $('#nextText').textContent = nx ? nx.label + '\n' + nx.lines.filter(l => l).join('\n') : 'End of service';
+  $('#nextText').textContent = !nx ? 'End of service'
+    : nx.media ? nx.label + '\n(' + nx.media.type + ')'
+    : nx.label + '\n' + (nx.lines || []).filter(l => l).join('\n');
+  const cur = b.items[s.item] && b.items[s.item].slides[s.slide];
+  const isVideo = !!(cur && cur.media && cur.media.type === 'video');
+  $('#mediaBtns').hidden = !isVideo;
+  const pb = $('#bPlay');
+  pb.textContent = s.media && s.media.playing ? 'Pause video' : 'Play video';
+  pb.dataset.act = s.media && s.media.playing ? 'pause' : 'play';
   $('#bBlank').classList.toggle('active', s.mode === 'blank');
   $('#bLogo').classList.toggle('active', s.mode === 'logo');
   $('#bLive').classList.toggle('active', s.mode === 'live');
