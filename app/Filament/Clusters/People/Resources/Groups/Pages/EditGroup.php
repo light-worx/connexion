@@ -11,10 +11,13 @@ use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Pages\EditRecord;
 use App\Filament\Clusters\People\Resources\Groups\GroupResource;
+use Filament\Resources\Pages\Enums\ContentTabPosition;
 
 class EditGroup extends EditRecord
 {
     protected static string $resource = GroupResource::class;
+
+    public ?string $activeRelationManager = '1';
 
     protected function getHeaderActions(): array
     {
@@ -42,5 +45,15 @@ class EditGroup extends EditRecord
             Action::make('Group report')->url(fn (): string => route('reports.group', ['id' => $this->record])),
             DeleteAction::make(),
         ];
+    }
+
+    public function hasCombinedRelationManagerTabsWithContent(): bool
+    {
+        return true;
+    }
+
+    public function getContentTabPosition(): ?ContentTabPosition
+    {
+        return ContentTabPosition::After;
     }
 }

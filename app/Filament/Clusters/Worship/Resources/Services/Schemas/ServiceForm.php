@@ -14,23 +14,21 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
-use Filament\Infolists\Components\IconEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
-use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\IconColumn;
 use Hugomyb\FilamentMediaAction\Actions\MediaAction;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use App\Models\Prayer;
+use App\Models\MediaFile;
+use App\Models\BibleVersion;
 use App\Models\Service;
 use App\Models\Setitem;
 use App\Models\Song;
@@ -137,12 +135,14 @@ class ServiceForm
                                             'song' => 'Song',
                                             'prayer' => 'Prayer',
                                             'reading' => 'Bible reading',
+                                            'bible' => 'Bible text',
+                                            'media' => 'Image or video',
                                             'sermon' => 'Sermon',
                                             'other' => 'Other'
                                         ])
                                         ->default('song')
                                         ->required()
-                                        ->reactive()
+                                        ->live()
                                         ->afterStateUpdated(function ($state, Set $set, $record) {
                                             if ($state === 'reading') {
                                                 $set('subtitle', $record->reading);
@@ -154,17 +154,18 @@ class ServiceForm
                                     Select::make('content_id')
                                         ->label('Select content')
                                         ->searchable()
-                                        ->reactive()
+                                        ->live()
                                         ->options(function (Get $get) {
                                             $type = $get('content_type');
                                             return match ($type) {
                                                 'song'   => Song::orderBy('title')->pluck('title', 'id'),
                                                 'prayer' => Prayer::orderBy('title')->pluck('title', 'id'),
+                                                'media'  => MediaFile::orderBy('title')->pluck('title', 'id'),
+                                                'bible'  => BibleVersion::orderBy('abbreviation')->pluck('abbreviation', 'id'),
                                                 default  => [],
                                             };
                                         })
-                                        ->visible(fn (Get $get) => $get('content_type') === 'song' || $get('content_type') === 'prayer'
-                                        )
+                                        ->visible(fn (Get $get) => in_array($get('content_type'), ['song', 'prayer', 'media', 'bible']))
                                         ->afterStateUpdated(function ($state, Get $get, Set $set) {
                                             $type = $get('content_type');
                                             if ($type === 'song' && $state) {
@@ -172,7 +173,11 @@ class ServiceForm
                                                 $set('subtitle', $song?->firstline);
                                             }
                                         }),
-                                    TextInput::make('title')->visible(fn (Get $get) => $get('content_type') == "other")->default(''),
+                                    TextInput::make('title')
+                                        ->label(fn (Get $get) => $get('content_type') === 'bible' ? 'Reference (e.g. John 1:1-10)' : 'Title')
+                                        ->required(fn (Get $get) => $get('content_type') === 'bible')
+                                        ->visible(fn (Get $get) => in_array($get('content_type'), ['other', 'bible']))
+                                        ->default(''),
                                     Hidden::make('service_id')->default(fn ($record) => $record->id),
                                     TextInput::make('subtitle')->label('Optional note')
                                 ])
@@ -216,9 +221,13 @@ class ServiceForm
                                                 case 'song':
                                                     return 'heroicon-o-musical-note';
                                                 case 'reading':
+                                                case 'bible':
                                                     return 'heroicon-o-book-open';
                                                 case 'prayer':
                                                     return 'heroicon-o-microphone';
+                                                case 'media':
+                                                    $file = MediaFile::find($record->content_id);
+                                                    return $file ? $file->title : 'Unknown media';
                                                 default:
                                                     return '';
                                             }
@@ -292,10 +301,12 @@ class ServiceForm
                                                 'song' => 'Song',
                                                 'prayer' => 'Prayer',
                                                 'reading' => 'Bible reading',
+                                                'bible' => 'Bible text',
+                                                'media' => 'Image or video',
                                                 'sermon' => 'Sermon',
                                                 'other' => 'Other'
                                             ])
-                                            ->reactive()
+                                            ->live()
                                             ->afterStateUpdated(fn(Set $set) => $set('content_id', null)),
 
                                         Select::make('content_id')

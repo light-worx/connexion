@@ -53,7 +53,12 @@ class SlideBuilder
                     break;
 
                 case 'media':
-                    if (($file = $media->get($si->content_id)) && $file->hash) {
+                    $file = $media->get($si->content_id);
+                    if ($file && ! $file->hash) {
+                        $file->save();
+                        $file->refresh();
+                    }
+                    if ($file && $file->hash) {
                         $title  = $file->title;
                         $slides = $this->mediaSlides($file);
                     }

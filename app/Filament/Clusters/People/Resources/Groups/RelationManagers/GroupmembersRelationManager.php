@@ -22,6 +22,8 @@ class GroupmembersRelationManager extends RelationManager
 {
     protected static string $relationship = 'groupmembers';
 
+    protected static ?string $title = 'Group members';
+
     public function form(Schema $schema): Schema
     {
         return $schema
@@ -63,12 +65,11 @@ class GroupmembersRelationManager extends RelationManager
                 //
             ])
             ->headerActions([
-                CreateAction::make(),
-                AssociateAction::make(),
+                AssociateAction::make()->label('Add group member')
+                    ->preloadRecordSelect(),
             ])
             ->recordActions([
-                EditAction::make(),
-                DissociateAction::make()
+                DissociateAction::make()->label('Remove')
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
