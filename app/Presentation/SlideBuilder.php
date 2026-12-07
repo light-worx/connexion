@@ -55,7 +55,7 @@ class SlideBuilder
                 case 'media':
                     $file = $media->get($si->content_id);
                     if ($file && ! $file->hash) {
-                        $file->save();
+                        $file->save();      // recalculates type, size and checksum from the stored file
                         $file->refresh();
                     }
                     if ($file && $file->hash) {

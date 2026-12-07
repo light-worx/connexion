@@ -35,10 +35,8 @@
   #logo { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; }
   #logo img { max-width: 70%; max-height: 70%; }
 
-  #hint { position: fixed; left: 50%; bottom: 4vh; transform: translateX(-50%); display: none; z-index: 9;
-    background: rgba(0,0,0,.8); color: #fff; padding: .6em 1.1em; border-radius: 8px;
-    font: 16px "Segoe UI", system-ui, sans-serif; border: 1px solid rgba(255,255,255,.35); }
-  :fullscreen { cursor: none; }
+/* This page is what the congregation sees: no cursor, nothing selectable, nothing but the slide. */
+  html, body, * { cursor: none !important; user-select: none; }
 
   body.blank #box, body.blank #media { display: none; }
   body.logo #box, body.logo #media { display: none; }
@@ -48,7 +46,6 @@
 <body>
   <div id="box"><div id="text"></div></div>
   <div id="media"></div>
-  <div id="hint"></div>
   <div id="logo"><img src="/logo.png" alt="" onerror="this.style.display='none'"></div>
 
 <script>
@@ -58,10 +55,8 @@ if (q.get('mode') === 'transparent') document.body.classList.add('transparent');
 const box = document.getElementById('box');
 const text = document.getElementById('text');
 const mediaEl = document.getElementById('media');
-const hint = document.getElementById('hint');
 
 const topLevel = window.parent === window;      // false inside the control page's preview
-const isProjector = topLevel && !!window.opener; // the pop-up opened from the control page
 
 let state = null, shownKey = null, video = null, lastRestart = 0, needsSound = false;
 
@@ -138,8 +133,8 @@ function applyVideo(s, live) {
   if (live && s.media.playing) {
     const p = video.play();
     if (p && p.catch) p.catch(() => {
-      // The browser refused sound without a click: play silently and say so.
-      if (!video.muted) { video.muted = true; needsSound = true; updateHint(); video.play().catch(() => {}); }
+      // The browser refused sound without a click: carry on silently (no message on this screen).
+      if (!video.muted) { video.muted = true; needsSound = true; video.play().catch(() => {}); }
     });
   } else {
     video.pause();
@@ -166,29 +161,26 @@ function render(s) {
   applyVideo(s, live);   // pauses while blanked, resumes when shown again
 }
 
-// ── Full screen and the short-lived hint (projector pop-up only) ────────────
-const hintUntil = Date.now() + 6000;
-function updateHint() {
-  let msg = '';
-  if (isProjector && needsSound) msg = 'Click this window to turn the sound on';
-  else if (isProjector && !document.fullscreenElement && Date.now() < hintUntil) msg = 'Click this window (or press F) to go full screen';
-  hint.textContent = msg;
-  hint.style.display = msg ? 'block' : 'none';
-}
+// ── Full screen. Nothing is ever drawn here except the slide. ──────────────
+// Connexion Present normally opens this page in a kiosk-mode browser that is
+// already full screen. If it is opened in an ordinary tab, a click or F still
+// goes full screen, silently.
 function goFull() {
-  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+  const el = document.documentElement;
+  if (!document.fullscreenElement && el.requestFullscreen) {
+    const p = el.requestFullscreen();
+    if (p && p.catch) p.catch(() => {});
+  }
 }
 document.addEventListener('click', () => {
-  if (video && needsSound) { video.muted = false; needsSound = false; updateHint(); }
+  if (video && needsSound) { video.muted = false; needsSound = false; }  // browsers allow sound after a click
 });
 if (topLevel && q.get('mode') !== 'transparent') {
   document.addEventListener('click', goFull);
   document.addEventListener('keydown', e => { if (e.key === 'f' || e.key === 'F') goFull(); });
 }
-document.addEventListener('fullscreenchange', updateHint);
+document.addEventListener('contextmenu', e => e.preventDefault());
 window.addEventListener('resize', () => { if (state && !document.body.classList.contains('showmedia')) fit(); });
-updateHint();
-setTimeout(updateHint, 6100);
 
 // EventSource reconnects by itself; the last slide stays on screen if the
 // local connection ever drops.

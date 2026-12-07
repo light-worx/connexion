@@ -11,10 +11,12 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -26,12 +28,18 @@ type Config struct {
 	Token   string `json:"token"`
 	Listen  string `json:"listen"`
 	DataDir string `json:"data_dir"`
+
+	// Optional. Full path to Chrome/Chromium/Edge if it isn't found automatically.
+	Browser string `json:"browser,omitempty"`
+	// Optional. "x,y" of the projector screen if the control page can't work it out, e.g. "1920,0".
+	ProjectorPosition string `json:"projector_position,omitempty"`
 }
 
 type App struct {
 	cfg    Config
 	hub    *Hub
 	client *http.Client
+	proj   Projector
 }
 
 func main() {
@@ -53,6 +61,15 @@ func main() {
 	app := &App{cfg: cfg, hub: NewHub(), client: &http.Client{Timeout: 20 * time.Second}}
 	app.resumeLast()
 
+	// Ctrl+C or a service stop must not leave a kiosk window behind.
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-sig
+		app.stopProjector()
+		os.Exit(0)
+	}()
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", app.page("web/control.html"))
 	mux.HandleFunc("GET /output", app.page("web/output.html"))
@@ -64,6 +81,9 @@ func main() {
 	mux.HandleFunc("POST /api/sync", app.handleSync)
 	mux.HandleFunc("POST /api/load", app.handleLoad)
 	mux.HandleFunc("POST /api/control", app.handleControl)
+	mux.HandleFunc("POST /api/quit", app.handleQuit)
+	mux.HandleFunc("GET /api/projector", app.handleProjector)
+	mux.HandleFunc("POST /api/projector", app.handleProjector)
 
 	ln, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
@@ -202,6 +222,22 @@ func (a *App) handleControl(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"ok": true})
 }
 
+// handleQuit stops the program, so a kiosk-mode browser (no window buttons)
+// can still close it. Only the computer running the app may do this, and the
+// JSON content type means a web page on another site can't trigger it.
+func (a *App) handleQuit(w http.ResponseWriter, r *http.Request) {
+	if !requireLocal(w, r, true) {
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
+	go func() {
+		time.Sleep(300 * time.Millisecond) // let the reply reach the browser
+		a.stopProjector()
+		log.Println("Closed from the control page")
+		os.Exit(0)
+	}()
+}
+
 func (a *App) handleCached(w http.ResponseWriter, r *http.Request) {
 	type entry struct {
 		ID    int    `json:"id"`
@@ -331,6 +367,10 @@ func (a *App) resumeLast() {
 }
 
 // ── helpers ─────────────────────────────────────────────────────────────────
+
+func decodeJSON(r *http.Request, v any) error {
+	return json.NewDecoder(r.Body).Decode(v)
+}
 
 func readServiceID(w http.ResponseWriter, r *http.Request) (int, bool) {
 	var req struct {

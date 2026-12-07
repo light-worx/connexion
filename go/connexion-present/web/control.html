@@ -10,37 +10,60 @@
     --text: #e8eaed; --mute: #8c97a3; --accent: #2bb3a6; --accent-bg: #173a3a; --danger: #e5675f;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); height: 100dvh; overflow: hidden;
+    display: flex; flex-direction: column;
     font: 15px/1.4 "Segoe UI", system-ui, -apple-system, Arial, sans-serif; }
   button, input, select { font: inherit; color: inherit; }
-  button { background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
-    padding: .55rem .9rem; cursor: pointer; }
+  button { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .5rem .9rem; cursor: pointer; }
   button:hover { border-color: var(--mute); }
   button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  input, select { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: .5rem .6rem; }
-  input[type=number] { width: 6.5rem; }
-
-  header { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; align-items: center;
-    padding: .75rem 1rem; border-bottom: 1px solid var(--line); }
-  #svc { flex: 1 1 14rem; min-width: 0; }
-  #svcTitle { display: block; font-size: 1.05rem; }
-  #svcMeta { color: var(--mute); font-size: .85rem; }
-  .row { display: flex; gap: .5rem; align-items: center; }
+  input, select { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: .5rem .6rem; min-width: 0; }
   .primary { background: var(--accent); border-color: var(--accent); color: #06201e; font-weight: 600; }
-  #conn { color: var(--mute); font-size: .85rem; }
+  .danger { border-color: var(--danger); color: var(--danger); }
+  .danger.armed { background: var(--danger); color: #fff; }
+
+  /* ── top bar ── */
+  header { flex: none; display: flex; align-items: center; gap: .9rem; padding: .5rem .9rem; border-bottom: 1px solid var(--line); }
+  #svc { flex: 1; min-width: 0; }
+  #svcTitle, #svcMeta { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #svcTitle { font-size: 1rem; }
+  #svcMeta { color: var(--mute); font-size: .8rem; }
+  #conn { color: var(--mute); font-size: .8rem; white-space: nowrap; }
   #conn.bad { color: var(--danger); }
-  #msg { margin: 0; padding: 0 1rem; min-height: 1.4rem; color: var(--danger); font-size: .9rem; }
-  #msg.ok { color: var(--mute); }
+  #menuBtn[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
 
-  main { display: grid; grid-template-columns: minmax(18rem, 26rem) 1fr; gap: 1rem; padding: 1rem; align-items: start; }
-  @media (max-width: 800px) { main { grid-template-columns: 1fr; } #pane { order: -1; } }
+  /* ── menu ── */
+  #menu { position: fixed; top: 3.4rem; right: .9rem; z-index: 20; width: min(23rem, 94vw);
+    max-height: calc(100dvh - 4.4rem); overflow-y: auto; padding: .9rem;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+  #menu[hidden] { display: none; }
+  #menu h2 { margin: 1rem 0 .45rem; font-size: .75rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+  #menu h2:first-child { margin-top: 0; }
+  #menu .row { display: flex; gap: .5rem; align-items: center; margin-bottom: .5rem; }
+  #menu .row > input, #menu .row > select { flex: 1; }
+  #menu .row > button { flex: none; }
+  #menu .wide { width: 100%; }
+  #menu .status { color: var(--mute); font-size: .8rem; min-height: 1.1rem; }
+  #menu .keys { margin: 0; padding: 0; list-style: none; color: var(--mute); font-size: .85rem; }
+  #menu .keys b { color: var(--text); font-weight: 600; }
 
-  #list { max-height: calc(100vh - 9rem); overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
-  @media (max-width: 800px) { #list { max-height: none; } }
+  /* ── toast ── */
+  #msg { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 30; max-width: min(40rem, 94vw);
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: .6rem 1rem; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+  #msg[hidden] { display: none; }
+  #msg.ok { border-color: var(--accent); }
+  #msg.err { border-color: var(--danger); color: #ffd7d3; }
+
+  /* ── main: everything fits the window; only the running order scrolls ── */
+  main { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: minmax(16rem, 24rem) 1fr; gap: .9rem; padding: .9rem; }
+  #list { min-height: 0; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  #pane { min-height: 0; display: flex; flex-direction: column; gap: .6rem; }
+
   .item h3 { margin: 0; font-size: .95rem; font-weight: 600; position: sticky; top: 0; z-index: 1;
     background: var(--bg); border-bottom: 1px solid var(--line); }
   .hdr { display: flex; width: 100%; align-items: center; gap: .55rem; text-align: left; border: 0;
-    border-radius: 0; background: transparent; padding: .6rem .8rem; font-weight: 600; }
+    border-radius: 0; background: transparent; padding: .55rem .8rem; font-weight: 600; }
   .hdr .chev { color: var(--mute); width: .8em; transition: transform .12s; }
   .item.open .hdr .chev { transform: rotate(90deg); }
   .hdr .ttl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -48,28 +71,51 @@
   .item.current > h3 { box-shadow: inset 3px 0 0 var(--accent); }
   .item:not(.open) .slide { display: none; }
   .slide { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line);
-    border-radius: 0; background: transparent; padding: .5rem .8rem; }
+    border-radius: 0; background: transparent; padding: .45rem .8rem; }
   .slide b { display: block; font-size: .8rem; color: var(--mute); font-weight: 500; }
   .slide span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .slide.current { background: var(--accent-bg); box-shadow: inset 3px 0 0 var(--accent); }
 
-  .screen { position: relative; aspect-ratio: 16 / 9; background: #000; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  /* the preview takes whatever height is left, always 16:9 */
+  .stage { flex: 1 1 0; min-height: 0; container-type: size; display: grid; place-items: center; }
+  .screen { width: min(100cqw, calc(100cqh * 16 / 9)); aspect-ratio: 16 / 9; position: relative;
+    background: #000; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
   .screen iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-  #buttons { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0; }
-  #buttons .big { flex: 1 1 8rem; padding: .9rem; font-size: 1.05rem; }
+
+  #buttons, #mediaBtns { flex: none; display: flex; gap: .5rem; }
+  #buttons .big, #mediaBtns .big { flex: 1 1 0; padding: .8rem; font-size: 1.05rem; }
+  #buttons .small { flex: none; }
   #buttons button.active { border-color: var(--accent); color: var(--accent); }
-  #mediaBtns { display: flex; gap: .5rem; margin: 0 0 .75rem; }
-  #mediaBtns .big { flex: 1 1 8rem; padding: .7rem; }
   #mediaBtns[hidden] { display: none; }
-  #next { border: 1px solid var(--line); border-radius: 8px; padding: .6rem .9rem; background: var(--panel); }
-  #next h2 { margin: 0 0 .3rem; font-size: .85rem; color: var(--mute); font-weight: 500; }
+  #next { flex: none; max-height: 5.8rem; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; padding: .45rem .8rem; background: var(--panel); }
+  #next h2 { margin: 0 0 .15rem; font-size: .75rem; color: var(--mute); font-weight: 500; }
   #nextText { white-space: pre-line; }
-  .hint { color: var(--mute); font-size: .8rem; margin-top: .6rem; }
+
+  #stopped { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; text-align: center; background: var(--bg); }
+  #stopped[hidden] { display: none; }
+  #stopped h1 { font-size: 1.4rem; margin: 0 0 .5rem; }
+  #stopped p { color: var(--mute); margin: 0; }
+
+  /* phones and tablets: a normal scrolling page */
+  @media (max-width: 800px) {
+    body { height: auto; overflow: auto; display: block; }
+    main { display: flex; flex-direction: column; }
+    #pane { order: -1; }
+    .stage { flex: none; container-type: normal; display: block; }
+    .screen { width: 100%; }
+    #list { max-height: 55vh; }
+  }
 </style>
 </head>
 <body>
 <header>
-  <div id="svc"><strong id="svcTitle">No service loaded</strong><span id="svcMeta">Sync a service to begin</span></div>
+  <div id="svc"><strong id="svcTitle">No service loaded</strong><span id="svcMeta">Open the menu to sync a service</span></div>
+  <span id="conn">Connecting…</span>
+  <button id="menuBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="menu">Menu</button>
+</header>
+
+<div id="menu" hidden>
+  <h2>Service</h2>
   <form id="syncForm" class="row">
     <input id="svcId" type="number" min="1" inputmode="numeric" placeholder="Service ID" aria-label="Service ID">
     <button class="primary">Sync from Connexion</button>
@@ -78,39 +124,64 @@
     <select id="cached" aria-label="Services saved on this computer"></select>
     <button id="loadCached" type="button">Load saved</button>
   </div>
-  <div class="row">
-    <select id="screenSel" aria-label="Projector screen" hidden></select>
-    <button id="openProj" type="button">Open on projector</button>
+
+  <div id="projSection">
+    <h2>Projector</h2>
+    <div class="row"><select id="screenSel" aria-label="Projector screen" hidden></select></div>
+    <div class="row">
+      <button id="openProj" type="button" class="primary">Open projector (full screen)</button>
+      <button id="closeProj" type="button">Close</button>
+    </div>
+    <div id="projStatus" class="status"></div>
   </div>
-  <span id="conn">Connecting…</span>
-</header>
-<p id="msg" role="status"></p>
+
+  <h2>Keyboard</h2>
+  <ul class="keys">
+    <li><b>→ / Space / Page Down</b> next &nbsp; <b>←  / Page Up</b> back</li>
+    <li><b>B</b> blank &nbsp; <b>L</b> logo &nbsp; <b>P</b> pause video</li>
+  </ul>
+
+  <h2>Program</h2>
+  <button id="quit" type="button" class="wide danger">Quit Connexion Present</button>
+</div>
+
+<div id="msg" role="status" aria-live="polite" hidden></div>
 
 <main>
   <section id="list" aria-label="Running order"></section>
   <section id="pane">
-    <div class="screen"><iframe src="/output" title="Live output"></iframe></div>
+    <div class="stage"><div class="screen"><iframe src="/output" title="Live output"></iframe></div></div>
     <div id="buttons">
       <button class="big" data-act="prev">Back</button>
       <button class="big primary" data-act="next">Next</button>
-      <button data-act="blank" id="bBlank">Blank</button>
-      <button data-act="logo" id="bLogo">Logo</button>
-      <button data-act="live" id="bLive">Show</button>
+      <button class="small" data-act="blank" id="bBlank">Blank</button>
+      <button class="small" data-act="logo" id="bLogo">Logo</button>
+      <button class="small" data-act="live" id="bLive">Show</button>
     </div>
     <div id="mediaBtns" hidden>
       <button class="big" id="bPlay" data-act="pause">Pause video</button>
       <button class="big" data-act="restart">Restart video</button>
     </div>
     <div id="next"><h2>Next slide</h2><div id="nextText">–</div></div>
-    <p class="hint">Keys: Right/Space/PageDown next, Left/PageUp back, B blank, L logo</p>
   </section>
 </main>
 
+<div id="stopped" hidden><div><h1>Connexion Present has stopped</h1><p>You can close this window now (Alt+F4, or Ctrl+W).</p></div></div>
+
 <script>
 const $ = s => document.querySelector(s);
-let state = null, listHash = '', lastItem = -1;
+let state = null, listHash = '', lastItem = -1, quitting = false;
 const peek = new Set();   // collapsed items the operator has opened to look at
 
+// ── helpers ─────────────────────────────────────────────────────────────────
+let toastTimer;
+function say(t, ok) {
+  const m = $('#msg');
+  clearTimeout(toastTimer);
+  if (!t) { m.hidden = true; return; }
+  m.textContent = t; m.className = ok ? 'ok' : 'err'; m.hidden = false;
+  toastTimer = setTimeout(() => { m.hidden = true; }, ok ? 4000 : 12000);
+}
 async function post(path, body) {
   try {
     const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -119,26 +190,61 @@ async function post(path, body) {
     return j;
   } catch { say('Lost contact with Connexion Present on this computer', false); return false; }
 }
-function say(t, ok) { const m = $('#msg'); m.textContent = t; m.className = ok ? 'ok' : ''; }
 const act = (action, item = 0, slide = 0) => post('/api/control', { action, item, slide });
+
+// ── menu ────────────────────────────────────────────────────────────────────
+const menu = $('#menu'), menuBtn = $('#menuBtn');
+function openMenu() { menu.hidden = false; menuBtn.setAttribute('aria-expanded', 'true'); loadCached(); refreshProj(); }
+function closeMenu() { menu.hidden = true; menuBtn.setAttribute('aria-expanded', 'false'); }
+menuBtn.addEventListener('click', () => menu.hidden ? (openMenu(), $('#svcId').focus()) : closeMenu());
+document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target) && e.target !== menuBtn) closeMenu(); });
 
 $('#syncForm').addEventListener('submit', async e => {
   e.preventDefault();
   say('Syncing…', true);
   const r = await post('/api/sync', { service_id: +$('#svcId').value });
-  if (r) { say(r.note || 'Synced', !r.warn); loadCached(); }
+  if (r) { say(r.note || 'Synced', !r.warn); closeMenu(); }
 });
 $('#loadCached').addEventListener('click', async () => {
   const id = +$('#cached').value;
   if (!id) return;
   const r = await post('/api/load', { service_id: id });
-  if (r) say(r.note || 'Loaded saved copy', !r.warn);
+  if (r) { say(r.note || 'Loaded saved copy', !r.warn); closeMenu(); }
 });
+
+// Quit needs two clicks so it can't happen by accident.
+let quitArmed = false, quitTimer;
+const quitBtn = $('#quit');
+if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {   // only from the PC itself
+  quitBtn.hidden = true;
+  $('#projSection').hidden = true;
+}
+function disarmQuit() { quitArmed = false; quitBtn.classList.remove('armed'); quitBtn.textContent = 'Quit Connexion Present'; }
+quitBtn.addEventListener('click', async () => {
+  if (!quitArmed) {
+    quitArmed = true; quitBtn.classList.add('armed'); quitBtn.textContent = 'Click again to quit';
+    quitTimer = setTimeout(disarmQuit, 4000);
+    return;
+  }
+  clearTimeout(quitTimer);
+  quitting = true;
+  let r = { ok: true };
+  try {
+    r = await (await fetch('/api/quit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+  } catch { /* the server went away before replying: that is success */ }
+  if (r.ok === false) { quitting = false; disarmQuit(); say(r.error || "Couldn't quit", false); return; }
+  closeMenu();
+  $('#stopped').hidden = false;
+  window.close();   // works only if this window was opened by a script; otherwise the message above applies
+});
+
+// ── controls ────────────────────────────────────────────────────────────────
 document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => act(b.dataset.act)));
 
 document.addEventListener('keydown', e => {
   if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   const k = e.key;
+  if (k === 'Escape') { closeMenu(); return; }
   if (['ArrowRight', 'PageDown', ' '].includes(k)) { e.preventDefault(); act('next'); }
   else if (['ArrowLeft', 'PageUp'].includes(k)) { e.preventDefault(); act('prev'); }
   else if (k === 'b' || k === 'B') act(state && state.mode === 'blank' ? 'live' : 'blank');
@@ -147,13 +253,15 @@ document.addEventListener('keydown', e => {
 });
 
 async function loadCached() {
-  const list = await (await fetch('/api/cached')).json();
+  let list = [];
+  try { list = await (await fetch('/api/cached')).json(); } catch {}
   const sel = $('#cached');
   sel.replaceChildren();
   if (!list.length) { sel.add(new Option('No saved services', '')); return; }
   list.forEach(s => sel.add(new Option(`${s.date} ${s.time} (#${s.id})`, s.id)));
 }
 
+// ── running order ───────────────────────────────────────────────────────────
 function nextSlide(s) {
   const items = s.bundle.items; let i = s.item, n = s.slide;
   if (n + 1 < items[i].slides.length) n++;
@@ -199,7 +307,7 @@ function buildList(b) {
 function render(s) {
   state = s;
   const b = s.bundle;
-  if (!b) { return; }
+  if (!b) { if (menu.hidden && !window.__menuShownOnce) { window.__menuShownOnce = true; openMenu(); } return; }
   $('#svcTitle').textContent = `${b.service.date} ${b.service.time}` + (b.service.series ? ` · ${b.service.series}` : '');
   $('#svcMeta').textContent = (b.service.reading ? b.service.reading + '. ' : '') +
     (s.source === 'cache' ? 'Using the copy saved on this computer' : 'Synced from Connexion');
@@ -231,8 +339,8 @@ function render(s) {
   $('#bLive').classList.toggle('active', s.mode === 'live');
 }
 
-// ── Projector window on a chosen screen (Chromium's Window Management API) ──
-let screens = null, projWin = null, details = null;
+// ── Projector: Connexion Present opens a full-screen browser window itself ──
+let screens = null, details = null;
 
 async function loadScreens() {
   if (!('getScreenDetails' in window)) return false;
@@ -253,32 +361,29 @@ async function loadScreens() {
   return true;
 }
 
+function refreshProj() {
+  fetch('/api/projector').then(r => r.json()).then(j => {
+    $('#projStatus').textContent = j.ok === false ? '' : (j.running ? 'Projector window is open' : 'Projector window is closed');
+    $('#closeProj').disabled = !j.running;
+  }).catch(() => {});
+}
+
 $('#openProj').addEventListener('click', async () => {
   if (!screens) await loadScreens();
-  let feat = 'popup=yes,width=1280,height=720', label = '';
-  let x, y, w, h;
-  if (screens) {
-    const s = screens[+$('#screenSel').value] || screens[0];
-    x = s.availLeft ?? s.left; y = s.availTop ?? s.top;
-    w = s.availWidth ?? s.width; h = s.availHeight ?? s.height;
-    feat = `popup=yes,left=${x},top=${y},width=${w},height=${h}`;
-    label = s.label || 'the selected screen';
-  }
-  if (projWin && !projWin.closed) {          // reuse the existing window
-    if (screens) { try { projWin.moveTo(x, y); projWin.resizeTo(w, h); } catch {} }
-    projWin.focus();
-    say('Projector window moved. Click in it to go full screen', true);
-    return;
-  }
-  projWin = window.open('/output', 'cp-output', feat);
-  if (!projWin) { say('The browser blocked the pop-up. Allow pop-ups for this site, then click again', false); return; }
-  say(screens ? `Opened on ${label}. Click once in that window to go full screen`
-              : 'Opened. Drag it to the projector, then click in it to go full screen. (This browser can\'t choose the screen automatically; Chrome or Edge can.)', true);
+  const body = { action: 'open' };
+  if (screens) { const s = screens[+$('#screenSel').value] || screens[0]; body.x = s.left; body.y = s.top; }
+  const r = await post('/api/projector', body);
+  if (r) { say(r.note || 'Projector window opened', true); refreshProj(); closeMenu(); }
+});
+$('#closeProj').addEventListener('click', async () => {
+  const r = await post('/api/projector', { action: 'close' });
+  if (r) { say('Projector window closed', true); refreshProj(); }
 });
 
+// ── live connection ─────────────────────────────────────────────────────────
 const es = new EventSource('/api/events');
 es.onopen = () => { $('#conn').textContent = 'Connected'; $('#conn').className = ''; };
-es.onerror = () => { $('#conn').textContent = 'Reconnecting…'; $('#conn').className = 'bad'; };
+es.onerror = () => { if (quitting) return; $('#conn').textContent = 'Reconnecting…'; $('#conn').className = 'bad'; };
 es.onmessage = e => render(JSON.parse(e.data));
 loadCached();
 </script>

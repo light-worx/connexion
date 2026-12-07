@@ -27,25 +27,36 @@ class IndividualForm
                         Tab::make('Personal')
                             ->dense()
                             ->schema([
-                                Select::make('title')
-                                    ->inlineLabel()
-                                    ->selectablePlaceholder(false)
-                                    ->options([
-                                        '' => '',
-                                        'Mr' => 'Mr',
-                                        'Mrs' => 'Mrs',
-                                        'Ms' => 'Ms',
-                                        'Dr' => 'Dr',
-                                        'Rev' => 'Rev',
+                                Grid::make(1) 
+                                    ->schema([
+                                        Select::make('title')
+                                            ->inlineLabel()
+                                            ->selectablePlaceholder(false)
+                                            ->options([
+                                                '' => '',
+                                                'Mr' => 'Mr',
+                                                'Mrs' => 'Mrs',
+                                                'Ms' => 'Ms',
+                                                'Dr' => 'Dr',
+                                                'Rev' => 'Rev',
+                                            ]),
+                                        TextInput::make('firstname')
+                                            ->inlineLabel()
+                                            ->label('First name')
+                                            ->required(),
+                                        TextInput::make('surname')
+                                            ->inlineLabel()
+                                            ->required(),
+                                        Select::make('sex')
+                                            ->inlineLabel()
+                                            ->selectablePlaceholder(false)
+                                            ->options([
+                                                '' => '',
+                                                'Female' => 'Female',
+                                                'Male' => 'Male'
+                                            ]),
                                     ]),
-                                TextInput::make('surname')
-                                    ->inlineLabel()
-                                    ->required(),
-                                TextInput::make('firstname')
-                                    ->inlineLabel()
-                                    ->label('First name')
-                                    ->required(),
-                                Grid::make(1) // keeps it compact (single column block)
+                                Grid::make(1) 
                                     ->schema([
                                         Grid::make(3) // internal layout
                                             ->extraAttributes(['class' => 'max-w-md']) // constrain width
@@ -87,17 +98,9 @@ class IndividualForm
                                                     ->maxValue(now()->year)
                                                     ->nullable(), // allows blank
                                             ]),
+                                            FileUpload::make('image')
+                                                ->image(),
                                     ]),
-                                Select::make('sex')
-                                    ->inlineLabel()
-                                    ->selectablePlaceholder(false)
-                                    ->options([
-                                        '' => '',
-                                        'Female' => 'Female',
-                                        'Male' => 'Male'
-                                    ]),
-                                FileUpload::make('image')
-                                    ->image(),
                             ]),
                         Tab::make('Contact')
                             ->dense()
