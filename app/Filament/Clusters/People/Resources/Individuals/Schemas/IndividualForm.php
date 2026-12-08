@@ -108,6 +108,24 @@ class IndividualForm
                             ->schema([
                                 Grid::make(1)
                                     ->schema([
+                                        TextInput::make('email')
+                                            ->label('Email address')
+                                            ->prefixIcon('heroicon-m-envelope')
+                                            ->email(),                                            
+                                        PhoneInput::make('officephone')
+                                            ->defaultCountry('ZA')
+                                            ->strictMode(true)
+                                            ->placeholder('031 123 4567')
+                                            ->i18n(["searchPlaceholder" => ''])
+                                            ->label('Office landline'),
+                                        PhoneInput::make('cellphone')
+                                            ->placeholder('082 123 4567')
+                                            ->defaultCountry('ZA')
+                                            ->strictMode(true)
+                                            ->i18n(["searchPlaceholder" => ''])
+                                    ]),
+                                Grid::make(1)
+                                    ->schema([
                                         Select::make('household_id')
                                             ->required()
                                             ->label('Household')
@@ -136,25 +154,8 @@ class IndividualForm
                                                     ->label('Surname (used for sorting and to describe household)')
                                                     ->disabled(fn ($get) => false),
                                             ])
+                                            ->collapsed()
                                             ->visible(fn ($get) => $get('household_id') !== null),
-                                    ]),
-                                Grid::make(1)
-                                    ->schema([
-                                        TextInput::make('email')
-                                            ->label('Email address')
-                                            ->prefixIcon('heroicon-m-envelope')
-                                            ->email(),                                            
-                                        PhoneInput::make('officephone')
-                                            ->defaultCountry('ZA')
-                                            ->strictMode(true)
-                                            ->placeholder('031 123 4567')
-                                            ->i18n(["searchPlaceholder" => ''])
-                                            ->label('Office landline'),
-                                        PhoneInput::make('cellphone')
-                                            ->placeholder('082 123 4567')
-                                            ->defaultCountry('ZA')
-                                            ->strictMode(true)
-                                            ->i18n(["searchPlaceholder" => ''])
                                     ]),
                             ]),
                         Tab::make('Pastoral')
@@ -174,7 +175,14 @@ class IndividualForm
                                     ]),
                         Tab::make('Admin')
                             ->schema([
-                                TextInput::make('memberstatus'),
+                                Select::make('memberstatus')->label('Member status')
+                                    ->selectablePlaceholder(false)
+                                    ->options([
+                                        '' => '',
+                                        'member' => 'Member',
+                                        'child' => 'Child',
+                                        'non-member' => 'Non-member'
+                                    ]),
                                 TextInput::make('giving'),
                                 Textarea::make('notes')
                                     ->columnSpanFull(),            
