@@ -55,55 +55,73 @@
   #msg.ok { border-color: var(--accent); }
   #msg.err { border-color: var(--danger); color: #ffd7d3; }
 
-  /* ── main: everything fits the window; only the running order scrolls ── */
-  main { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: minmax(16rem, 24rem) 1fr; gap: .9rem; padding: .9rem; }
-  #list { min-height: 0; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
-  #pane { min-height: 0; display: flex; flex-direction: column; gap: .6rem; }
+  /* ── main: three columns that always fit the window ── */
+  main { flex: 1 1 0; min-height: 0; display: grid; gap: .9rem; padding: .9rem;
+    grid-template-columns: minmax(11rem, 15rem) minmax(0, 1fr) minmax(19rem, 31rem); }
+  .col { min-height: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 
-  .item h3 { margin: 0; font-size: .95rem; font-weight: 600; position: sticky; top: 0; z-index: 1;
-    background: var(--bg); border-bottom: 1px solid var(--line); }
-  .hdr { display: flex; width: 100%; align-items: center; gap: .55rem; text-align: left; border: 0;
-    border-radius: 0; background: transparent; padding: .55rem .8rem; font-weight: 600; }
-  .hdr .chev { color: var(--mute); width: .8em; transition: transform .12s; }
-  .item.open .hdr .chev { transform: rotate(90deg); }
-  .hdr .ttl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .hdr .meta { color: var(--mute); font-weight: 400; font-size: .8rem; }
-  .item.current > h3 { box-shadow: inset 3px 0 0 var(--accent); }
-  .item:not(.open) .slide { display: none; }
+  /* column 1: running order (titles only) */
+  #itemsCol { overflow-y: auto; }
+  .itemrow { display: flex; width: 100%; align-items: baseline; gap: .5rem; text-align: left; border: 0; border-bottom: 1px solid var(--line);
+    border-radius: 0; background: transparent; padding: .6rem .8rem; }
+  .itemrow .ttl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .itemrow .meta { color: var(--mute); font-size: .78rem; }
+  .itemrow.browsing { background: #202a33; }
+  .itemrow.current { box-shadow: inset 3px 0 0 var(--accent); }
+  .itemrow.current .ttl { color: var(--accent); }
+
+  /* column 2: the slides of one item */
+  #slidesCol { display: flex; flex-direction: column; }
+  #slidesHead { flex: none; display: flex; align-items: center; gap: .6rem; padding: .55rem .9rem; border-bottom: 1px solid var(--line); }
+  #slidesTitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #slidesMeta { color: var(--mute); font-size: .8rem; margin-left: .5rem; font-weight: 400; }
+  #liveBadge { flex: none; font-size: .72rem; font-weight: 700; letter-spacing: .06em; padding: .15rem .5rem; border-radius: 999px;
+    border: 1px solid var(--line); color: var(--mute); }
+  #liveBadge.live { background: var(--accent); border-color: var(--accent); color: #06201e; }
+  #slides { flex: 1; min-height: 0; overflow-y: auto; }
   .slide { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line);
-    border-radius: 0; background: transparent; padding: .45rem .8rem; }
-  .slide b { display: block; font-size: .8rem; color: var(--mute); font-weight: 500; }
-  .slide span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .slide.current { background: var(--accent-bg); box-shadow: inset 3px 0 0 var(--accent); }
+    border-radius: 0; background: transparent; padding: .6rem .9rem; }
+  .slide b { display: block; font-size: .78rem; color: var(--mute); font-weight: 600; }
+  .slide .lines { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; white-space: pre-line; }
+  .slide.current { background: var(--accent-bg); box-shadow: inset 4px 0 0 var(--accent); }
+  .slide.current b { color: var(--accent); }
+  .slide.next b::after { content: ' · next'; color: var(--accent); font-weight: 500; }
 
-  /* the preview takes whatever height is left, always 16:9 */
+  /* column 3: two previews and the buttons */
+  #pane { display: flex; flex-direction: column; gap: .6rem; min-height: 0; border: 0; background: none; }
+  .pv { min-height: 0; display: flex; flex-direction: column; gap: .25rem; }
+  #pvLive { flex: 1 1 0; }
+  #pvNext { flex: 1.3 1 0; }
+  .pvlabel { flex: none; font-size: .75rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--mute);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #pvLive .pvlabel { color: var(--accent); }
   .stage { flex: 1 1 0; min-height: 0; container-type: size; display: grid; place-items: center; }
   .screen { width: min(100cqw, calc(100cqh * 16 / 9)); aspect-ratio: 16 / 9; position: relative;
-    background: #000; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-  .screen iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+    background: #000; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .screen iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }
+  #pvNext .screen { opacity: .92; }
 
   #buttons, #mediaBtns { flex: none; display: flex; gap: .5rem; }
   #buttons .big, #mediaBtns .big { flex: 1 1 0; padding: .8rem; font-size: 1.05rem; }
   #buttons .small { flex: none; }
   #buttons button.active { border-color: var(--accent); color: var(--accent); }
   #mediaBtns[hidden] { display: none; }
-  #next { flex: none; max-height: 5.8rem; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; padding: .45rem .8rem; background: var(--panel); }
-  #next h2 { margin: 0 0 .15rem; font-size: .75rem; color: var(--mute); font-weight: 500; }
-  #nextText { white-space: pre-line; }
 
   #stopped { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; text-align: center; background: var(--bg); }
   #stopped[hidden] { display: none; }
   #stopped h1 { font-size: 1.4rem; margin: 0 0 .5rem; }
   #stopped p { color: var(--mute); margin: 0; }
 
-  /* phones and tablets: a normal scrolling page */
-  @media (max-width: 800px) {
+  /* narrower windows: previews and buttons first, then slides, then the running order */
+  @media (max-width: 1000px) {
     body { height: auto; overflow: auto; display: block; }
     main { display: flex; flex-direction: column; }
-    #pane { order: -1; }
+    #pane { order: -2; }
+    #slidesCol { order: -1; max-height: 55vh; }
+    #itemsCol { max-height: 30vh; }
     .stage { flex: none; container-type: normal; display: block; }
     .screen { width: 100%; }
-    #list { max-height: 55vh; }
+    #pvNext, #pvLive { flex: none; }
   }
 </style>
 </head>
@@ -148,9 +166,29 @@
 <div id="msg" role="status" aria-live="polite" hidden></div>
 
 <main>
-  <section id="list" aria-label="Running order"></section>
+  <section id="itemsCol" class="col" aria-label="Running order"></section>
+
+  <section id="slidesCol" class="col" aria-label="Slides">
+    <div id="slidesHead">
+      <strong id="slidesTitle">No item</strong>
+      <span id="liveBadge">NOT LIVE</span>
+    </div>
+    <div id="slides"></div>
+  </section>
+
   <section id="pane">
-    <div class="stage"><div class="screen"><iframe src="/output" title="Live output"></iframe></div></div>
+    <div class="pv" id="pvLive">
+      <div class="pvlabel">Live</div>
+      <div class="stage"><div class="screen"><iframe id="liveFrame" src="/output" title="Live output"></iframe></div></div>
+    </div>
+    <div class="pv" id="pvNext">
+      <div class="pvlabel" id="nextLabel">Next</div>
+      <div class="stage"><div class="screen"><iframe id="nextFrame" src="/output?mode=preview" title="Next slide preview"></iframe></div></div>
+    </div>
+    <div id="mediaBtns" hidden>
+      <button class="big" id="bPlay" data-act="pause">Pause video</button>
+      <button class="big" data-act="restart">Restart video</button>
+    </div>
     <div id="buttons">
       <button class="big" data-act="prev">Back</button>
       <button class="big primary" data-act="next">Next</button>
@@ -158,11 +196,6 @@
       <button class="small" data-act="logo" id="bLogo">Logo</button>
       <button class="small" data-act="live" id="bLive">Show</button>
     </div>
-    <div id="mediaBtns" hidden>
-      <button class="big" id="bPlay" data-act="pause">Pause video</button>
-      <button class="big" data-act="restart">Restart video</button>
-    </div>
-    <div id="next"><h2>Next slide</h2><div id="nextText">–</div></div>
   </section>
 </main>
 
@@ -170,8 +203,7 @@
 
 <script>
 const $ = s => document.querySelector(s);
-let state = null, listHash = '', lastItem = -1, quitting = false;
-const peek = new Set();   // collapsed items the operator has opened to look at
+let state = null, itemsHash = '', slidesKey = '', lastItem = -1, browse = null, quitting = false, lastNextMsg = null;
 
 // ── helpers ─────────────────────────────────────────────────────────────────
 let toastTimer;
@@ -191,6 +223,12 @@ async function post(path, body) {
   } catch { say('Lost contact with Connexion Present on this computer', false); return false; }
 }
 const act = (action, item = 0, slide = 0) => post('/api/control', { action, item, slide });
+
+// A clicked button must not keep focus, or the next Space press would "click" it again.
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('button');
+  if (b && !b.closest('#menu')) b.blur();
+});
 
 // ── menu ────────────────────────────────────────────────────────────────────
 const menu = $('#menu'), menuBtn = $('#menuBtn');
@@ -261,73 +299,98 @@ async function loadCached() {
   list.forEach(s => sel.add(new Option(`${s.date} ${s.time} (#${s.id})`, s.id)));
 }
 
-// ── running order ───────────────────────────────────────────────────────────
-function nextSlide(s) {
+// ── the three columns ───────────────────────────────────────────────────────
+function nextTarget(s) {
   const items = s.bundle.items; let i = s.item, n = s.slide;
   if (n + 1 < items[i].slides.length) n++;
   else if (i + 1 < items.length) { i++; n = 0; }
   else return null;
-  return items[i].slides[n];
+  return { item: i, slide: n };
 }
 
-function buildList(b) {
-  const list = $('#list');
-  list.replaceChildren();
+function slideSummary(sl) {
+  if (sl.media) return sl.media.type === 'video' ? 'Video' : 'Image';
+  return (sl.lines || []).filter(l => l).join('\n');
+}
+
+function buildItems(b) {
+  const col = $('#itemsCol');
+  col.replaceChildren();
   b.items.forEach((it, i) => {
-    const sec = document.createElement('div'); sec.className = 'item';
-    const h = document.createElement('h3');
-    const hdr = document.createElement('button'); hdr.className = 'hdr'; hdr.type = 'button';
-    const chev = document.createElement('span'); chev.className = 'chev'; chev.textContent = '▸'; chev.setAttribute('aria-hidden', 'true');
+    const btn = document.createElement('button'); btn.className = 'itemrow'; btn.type = 'button'; btn.dataset.i = i;
     const ttl = document.createElement('span'); ttl.className = 'ttl'; ttl.textContent = it.title;
-    const meta = document.createElement('span'); meta.className = 'meta';
-    meta.textContent = `${it.type} · ${it.slides.length}`;
-    hdr.append(chev, ttl, meta);
-    // Opening another item only peeks at its slides; it never changes what is on screen.
-    hdr.addEventListener('click', () => {
-      if (!state || i === state.item) return;
-      peek.has(i) ? peek.delete(i) : peek.add(i);
-      render(state);
-    });
-    h.append(hdr);
-    sec.append(h);
-    it.slides.forEach((sl, n) => {
-      const btn = document.createElement('button'); btn.className = 'slide';
-      btn.dataset.i = i; btn.dataset.s = n;
-      const lab = document.createElement('b'); lab.textContent = sl.label;
-      const first = document.createElement('span');
-      first.textContent = sl.media ? (sl.media.type === 'video' ? 'Video' : 'Image') : ((sl.lines || []).find(l => l) || '');
-      btn.append(lab, first);
-      btn.addEventListener('click', () => act('goto', i, n));
-      sec.append(btn);
-    });
-    list.append(sec);
+    const meta = document.createElement('span'); meta.className = 'meta'; meta.textContent = it.type;
+    btn.append(ttl, meta);
+    // Choosing an item only lets you look at its slides. Nothing changes on the projector.
+    btn.addEventListener('click', () => { browse = i; render(state); });
+    col.append(btn);
   });
 }
+
+function buildSlides(b, i) {
+  const box = $('#slides');
+  box.replaceChildren();
+  const it = b.items[i];
+  it.slides.forEach((sl, n) => {
+    const btn = document.createElement('button'); btn.className = 'slide'; btn.type = 'button';
+    btn.dataset.i = i; btn.dataset.s = n;
+    const lab = document.createElement('b'); lab.textContent = sl.label;
+    const lines = document.createElement('span'); lines.className = 'lines'; lines.textContent = slideSummary(sl);
+    btn.append(lab, lines);
+    btn.addEventListener('click', () => act('goto', i, n));
+    box.append(btn);
+  });
+}
+
+function sendNextPreview(nt) {
+  lastNextMsg = { type: 'preview', item: nt ? nt.item : -1, slide: nt ? nt.slide : -1 };
+  const w = $('#nextFrame').contentWindow;
+  if (w) w.postMessage(lastNextMsg, location.origin);
+}
+$('#nextFrame').addEventListener('load', () => { if (lastNextMsg) $('#nextFrame').contentWindow.postMessage(lastNextMsg, location.origin); });
 
 function render(s) {
   state = s;
   const b = s.bundle;
   if (!b) { if (menu.hidden && !window.__menuShownOnce) { window.__menuShownOnce = true; openMenu(); } return; }
+
   $('#svcTitle').textContent = `${b.service.date} ${b.service.time}` + (b.service.series ? ` · ${b.service.series}` : '');
   $('#svcMeta').textContent = (b.service.reading ? b.service.reading + '. ' : '') +
     (s.source === 'cache' ? 'Using the copy saved on this computer' : 'Synced from Connexion');
-  if (b.hash !== listHash) { buildList(b); listHash = b.hash; }
-  if (s.item !== lastItem) { peek.clear(); lastItem = s.item; }
-  document.querySelectorAll('.item').forEach((sec, i) => {
-    const open = i === s.item || peek.has(i);
-    sec.classList.toggle('current', i === s.item);
-    sec.classList.toggle('open', open);
-    sec.querySelector('.hdr').setAttribute('aria-expanded', open);
+
+  // The slides column follows the live item, until you choose another one to look at.
+  if (s.item !== lastItem) { lastItem = s.item; browse = s.item; }
+  if (browse === null || browse >= b.items.length) browse = s.item;
+
+  if (b.hash !== itemsHash) { buildItems(b); itemsHash = b.hash; }
+  document.querySelectorAll('.itemrow').forEach(el => {
+    const i = +el.dataset.i;
+    el.classList.toggle('current', i === s.item);
+    el.classList.toggle('browsing', i === browse);
   });
+
+  const key = b.hash + ':' + browse;
+  if (key !== slidesKey) { buildSlides(b, browse); slidesKey = key; }
+  const isLiveItem = browse === s.item;
+  $('#slidesTitle').textContent = b.items[browse].title;
+  const badge = $('#liveBadge');
+  badge.textContent = isLiveItem ? 'LIVE' : 'NOT LIVE';
+  badge.classList.toggle('live', isLiveItem);
+
+  const nt = nextTarget(s);
   document.querySelectorAll('.slide').forEach(el => {
-    const cur = +el.dataset.i === s.item && +el.dataset.s === s.slide;
+    const i = +el.dataset.i, n = +el.dataset.s;
+    const cur = i === s.item && n === s.slide;
     el.classList.toggle('current', cur);
+    el.classList.toggle('next', !!nt && i === nt.item && n === nt.slide);
     if (cur && s.mode === 'live') el.scrollIntoView({ block: 'nearest' });
   });
-  const nx = nextSlide(s);
-  $('#nextText').textContent = !nx ? 'End of service'
-    : nx.media ? nx.label + '\n(' + nx.media.type + ')'
-    : nx.label + '\n' + (nx.lines || []).filter(l => l).join('\n');
+
+  // previews
+  const nxSlide = nt && b.items[nt.item].slides[nt.slide];
+  $('#nextLabel').textContent = nxSlide ? `Next · ${nxSlide.label}` : 'Next · end of service';
+  sendNextPreview(nt);
+
   const cur = b.items[s.item] && b.items[s.item].slides[s.slide];
   const isVideo = !!(cur && cur.media && cur.media.type === 'video');
   $('#mediaBtns').hidden = !isVideo;

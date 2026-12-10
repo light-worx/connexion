@@ -5,7 +5,7 @@ namespace App\Filament\Widgets;
 use App\Models\Diaryentry;
 use App\Models\Event;
 use App\Models\Group as GroupModel;
-use App\Models\Project;
+use App\Models\Mission;
 use App\Models\Tenant;
 use App\Models\Venue;
 use Carbon\Carbon;

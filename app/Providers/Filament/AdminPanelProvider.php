@@ -21,7 +21,6 @@ use Illuminate\Session\Middleware\StartSession;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Lightworx\FilamentReports\FilamentReportsPlugin;
 use Lightworx\FilamentSettings\FilamentSettingsPlugin;
-use Lightworx\FilamentTasks\FilamentTasksPlugin;
 
 class AdminPanelProvider extends PanelProvider
 {
@@ -62,8 +61,7 @@ class AdminPanelProvider extends PanelProvider
             ->plugins([
                 FilamentShieldPlugin::make(),
                 FilamentReportsPlugin::make(),
-                FilamentSettingsPlugin::make(),
-                FilamentTasksPlugin::make()
+                FilamentSettingsPlugin::make()
             ])
             ->authMiddleware([
                 Authenticate::class,

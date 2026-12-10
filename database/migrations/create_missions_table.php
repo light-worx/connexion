@@ -7,7 +7,7 @@ return new class extends Migration
 {
     public function up()
     {
-        Schema::create('projects', function($table)
+        Schema::create('missions', function($table)
         {
             $table->engine = 'InnoDB';
             $table->id();
@@ -24,6 +24,6 @@ return new class extends Migration
     
     public function down()
     {
-        Schema::dropIfExists('projects');
+        Schema::dropIfExists('missions');
     }
 };

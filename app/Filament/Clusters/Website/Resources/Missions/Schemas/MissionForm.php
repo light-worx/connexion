@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Filament\Clusters\Website\Resources\Projects\Schemas;
+namespace App\Filament\Clusters\Website\Resources\Missions\Schemas;
 
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\RichEditor;
@@ -13,13 +13,14 @@ use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
-class ProjectForm
+class MissionForm
 {
     public static function configure(Schema $schema): Schema
     {
         return $schema
             ->components([
                 TextInput::make('project')
+                    ->label('Mission project')
                     ->required()
                     ->live(onBlur: true)
                     ->afterStateUpdated(fn (Set $set, ?string $state) => $set('slug', Str::slug($state)))

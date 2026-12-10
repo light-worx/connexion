@@ -7,11 +7,11 @@ use App\Traits\Taggable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
-class Project extends Model
+class Mission extends Model
 {
     use Taggable;
 
-    public $table = 'projects';
+    public $table = 'missions';
     protected $guarded = ['id'];
 
     public function diaryentries(): MorphMany

@@ -58,6 +58,8 @@ const mediaEl = document.getElementById('media');
 
 const topLevel = window.parent === window;      // false inside the control page's preview
 
+const previewMode = q.get('mode') === 'preview';   // used by the control page to show an arbitrary slide
+let target = null;                                  // preview mode: {item, slide} sent by the control page
 let state = null, shownKey = null, video = null, lastRestart = 0, needsSound = false;
 
 function currentSlide(s) {
@@ -116,7 +118,7 @@ function buildMedia(sl, s) {
   if (m.type === 'video') {
     const v = document.createElement('video');
     v.src = url; v.playsInline = true; v.preload = 'auto'; v.loop = !!m.loop;
-    v.muted = !topLevel;                      // the control page's preview stays silent
+    v.muted = !topLevel || previewMode;      // previews are always silent
     mediaEl.append(v);
     video = v;
     lastRestart = s.media.restart;
@@ -184,8 +186,34 @@ window.addEventListener('resize', () => { if (state && !document.body.classList.
 
 // EventSource reconnects by itself; the last slide stays on screen if the
 // local connection ever drops.
+// Preview mode shows whatever slide the control page asks for. It never plays
+// video and never follows the live position.
+function renderPreview() {
+  if (!state || !state.bundle) return;
+  const it = target && state.bundle.items[target.item];
+  const sl = it && it.slides[target.slide];
+  document.body.classList.remove('blank', 'logo');
+  if (!sl) { document.body.classList.add('blank'); return; }
+  document.body.classList.toggle('showmedia', sl.kind === 'media');
+  const key = state.bundle.hash + ':' + target.item + ':' + target.slide;
+  if (key !== shownKey) {
+    shownKey = key;
+    if (sl.kind === 'media') buildMedia(sl, state);
+    else { dropVideo(); buildText(sl); }
+  }
+}
+window.addEventListener('message', e => {
+  if (!previewMode || e.origin !== location.origin) return;
+  const m = e.data;
+  if (m && m.type === 'preview') { target = { item: m.item, slide: m.slide }; renderPreview(); }
+});
+
 const es = new EventSource('/api/events');
-es.onmessage = e => render(JSON.parse(e.data));
+es.onmessage = e => {
+  const s = JSON.parse(e.data);
+  if (previewMode) { state = s; renderPreview(); }
+  else render(s);
+};
 </script>
 </body>
 </html>
