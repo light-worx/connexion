@@ -13,9 +13,11 @@ class StatisticsTable
         return $table
             ->columns([
                 TextColumn::make('statdate')
+                    ->label('Date')
                     ->date()
                     ->sortable(),
                 TextColumn::make('servicetime')
+                    ->label('Service time')
                     ->searchable(),
                 TextColumn::make('attendance')
                     ->numeric()

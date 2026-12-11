@@ -30,6 +30,7 @@ class GroupsTable
                     ->options([
                         'admin' => 'Admin',
                         'fellowship' => 'Fellowship',
+                        'project' => 'Project team',
                         'service' => 'Service'
                     ])
             ])

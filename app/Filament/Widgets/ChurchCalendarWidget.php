@@ -230,7 +230,7 @@ class ChurchCalendarWidget extends CalendarWidget
                         return match ($get('diarisable_type')) {
                             'group'   => GroupModel::orderBy('groupname')->pluck('groupname', 'id'),
                             'event'   => Event::orderBy('event')->pluck('event', 'id'),
-                            'project' => Project::orderBy('project')->pluck('project', 'id'),
+                            'project' => Mission::orderBy('project')->pluck('project', 'id'),
                             'course'  => [], // course list was commented out in the original
                             default   => Tenant::orderBy('tenant')->pluck('tenant', 'id'),
                         };

@@ -13,6 +13,7 @@ class EmployeesTable
         return $table
             ->columns([
                 TextColumn::make('firstname')
+                    ->label('First name')
                     ->searchable(),
                 TextColumn::make('surname')
                     ->searchable(),

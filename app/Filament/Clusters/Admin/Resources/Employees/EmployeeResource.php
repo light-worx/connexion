@@ -23,7 +23,7 @@ class EmployeeResource extends Resource
 
     protected static ?string $cluster = AdminCluster::class;
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 5;
 
     protected static ?string $modelLabel = 'Employee';
 

@@ -45,4 +45,12 @@ class Individual extends Model
         return $this->belongsTo(Groupmember::class);
     }
 
+    public function tasks(): BelongsToMany
+    {
+        return $this->belongsToMany(Task::class, 'task_individual');
+    }
+    public function ledProjects(): BelongsToMany
+    {
+        return $this->belongsToMany(Project::class, 'project_leads');
+    }
 }

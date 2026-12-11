@@ -35,12 +35,9 @@ class Group extends Model
         return $this->morphMany(Diaryentry::class,'diarisable');
     }
 
-    /*
-    public function meetings(): HasMany
-    {
-        return $this->hasMany(Meeting::class);
+    public function projects(): HasMany { 
+        return $this->hasMany(Project::class); 
     }
-    */
 
     public function rostergroups(): HasMany
     {
