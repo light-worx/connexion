@@ -51,7 +51,7 @@ class AppServiceProvider extends ServiceProvider
             //'pastoralcase' => 'Bishopm\Church\Models\Pastoralcase',
             //'post' => 'Bishopm\Church\Models\Post',
             //'prayer' => 'Bishopm\Church\Models\Prayer',
-            //'project' => 'Bishopm\Church\Models\Project',
+            'mission' => 'Bishopm\Church\Models\Mission',
             //'sermon' => 'Bishopm\Church\Models\Service',
             //'song' => 'Bishopm\Church\Models\Song',
             //'task' => 'Bishopm\Church\Models\Task',

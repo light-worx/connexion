@@ -17,15 +17,20 @@ class ProjectForm
     public static function configure(Schema $schema): Schema
     {
         return $schema
-        ->relationship('group', 'groupname', fn (Builder $query) => $query->where('grouptype', 'project'))
+        //->relationship('group', 'groupname', fn (Builder $query) => $query->where('grouptype', 'project'))
         ->components([
             TextInput::make('name')->required()->maxLength(255),
             Select::make('status')->options(Project::STATUSES)->default('planning')->required(),
             Textarea::make('goal')->rows(3)->columnSpanFull(),
             Select::make('leads')
-                ->relationship('leads', 'surname')
-                ->getOptionLabelFromRecordUsing(fn ($r) => $r->fullname)
-                ->multiple()->searchable()->preload()->required(),
+                ->relationship('leads', 'firstname')
+                ->getOptionLabelFromRecordUsing(
+                    fn ($record) => $record?->firstname . ' ' . $record?->surname ?? 'Unknown'
+                )
+                ->multiple()
+                ->searchable()
+                ->preload()
+                ->required(),
             Select::make('group_id')
                 ->label('Project team')
                 ->relationship('group', 'groupname', fn (Builder $q) => $q->where('grouptype', 'project'))
