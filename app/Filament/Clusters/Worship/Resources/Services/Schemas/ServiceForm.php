@@ -2,7 +2,16 @@
 
 namespace App\Filament\Clusters\Worship\Resources\Services\Schemas;
 
+use App\Filament\Clusters\Worship\Resources\MediaFiles\MediaFileResource;
+use App\Filament\Clusters\Worship\Resources\MediaGroups\MediaGroupResource;
+use App\Models\BibleVersion;
+use App\Models\MediaFile;
+use App\Models\MediaGroup;
 use App\Models\Person;
+use App\Models\Prayer;
+use App\Models\Service;
+use App\Models\Setitem;
+use App\Models\Song;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DatePicker;
@@ -15,6 +24,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
@@ -26,18 +36,37 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use App\Models\Prayer;
-use App\Models\MediaFile;
-use App\Models\MediaGroup;
-use App\Models\BibleVersion;
-use App\Models\Service;
-use App\Models\Setitem;
-use App\Models\Song;
-use Filament\Schemas\Components\Actions;
 use Illuminate\Support\Str;
 
 class ServiceForm
 {
+    /** The kinds of set item, shared by the "add" and "edit" dialogs. */
+    private static function itemTypes(): array
+    {
+        return [
+            'song'       => 'Song',
+            'prayer'     => 'Prayer',
+            'reading'    => 'Bible reading',
+            'bible'      => 'Bible text',
+            'media'      => 'Single image or video',
+            'mediagroup' => 'Media group (images and videos)',
+            'sermon'     => 'Sermon',
+            'other'      => 'Other',
+        ];
+    }
+
+    /** Options for the "Select content" list, for the types that have one. */
+    private static function contentOptions(?string $type): array
+    {
+        return match ($type) {
+            'song'   => Song::orderBy('title')->pluck('title', 'id')->toArray(),
+            'prayer' => Prayer::orderBy('title')->pluck('title', 'id')->toArray(),
+            'media'  => MediaFile::orderBy('title')->pluck('title', 'id')->toArray(),
+            'bible'  => BibleVersion::orderBy('abbreviation')->pluck('abbreviation', 'id')->toArray(),
+            default  => [],
+        };
+    }
+
     public static function configure(Schema $schema): Schema
     {
         $isCreate = $schema->getOperation() === "create";
@@ -132,20 +161,14 @@ class ServiceForm
                                 ->schema([
                                     Select::make('content_type')
                                         ->label('Type')
-                                        ->options([
-                                            'song' => 'Song',
-                                            'prayer' => 'Prayer',
-                                            'reading' => 'Bible reading',
-                                            'bible' => 'Bible text',
-                                            'media' => 'Image or video',
-                                            'sermon' => 'Sermon',
-                                            'mediagroup' => 'Image group (slideshow)',
-                                            'other' => 'Other'
-                                        ])
+                                        ->options(self::itemTypes())
                                         ->default('song')
                                         ->required()
                                         ->live()
                                         ->afterStateUpdated(function ($state, Set $set, $record) {
+                                            // A different type means a different kind of content: start afresh.
+                                            $set('content_id', null);
+                                            $set('subtitle', null);
                                             if ($state === 'reading') {
                                                 $set('subtitle', $record->reading);
                                             }
@@ -153,29 +176,29 @@ class ServiceForm
                                                 $set('subtitle', 'Michael Bishop');
                                             }
                                         }),
+                                    // Songs, prayers, single media and Bible versions
                                     Select::make('content_id')
                                         ->label('Select content')
                                         ->searchable()
                                         ->live()
-                                        ->options(function (Get $get) {
-                                            $type = $get('content_type');
-                                            return match ($type) {
-                                                'song'   => Song::orderBy('title')->pluck('title', 'id'),
-                                                'prayer' => Prayer::orderBy('title')->pluck('title', 'id'),
-                                                'media'  => MediaFile::orderBy('title')->pluck('title', 'id'),
-                                                'mediagroup' => MediaGroup::orderBy('title')->pluck('title', 'id'),
-                                                'bible'  => BibleVersion::orderBy('abbreviation')->pluck('abbreviation', 'id'),
-                                                default  => [],
-                                            };
-                                        })
-                                        ->visible(fn (Get $get) => in_array($get('content_type'), ['song', 'prayer', 'media', 'mediagroup','bible']))
+                                        ->options(fn (Get $get) => self::contentOptions($get('content_type')))
+                                        ->visible(fn (Get $get) => in_array($get('content_type'), ['song', 'prayer', 'media', 'bible']))
+                                        ->hintAction(fn (Get $get) => $get('content_type') === 'media'
+                                            ? Action::make('manageMedia')
+                                                ->label('Upload or manage media')
+                                                ->icon('heroicon-o-arrow-up-tray')
+                                                ->url(MediaFileResource::getUrl('index'))
+                                                ->openUrlInNewTab()
+                                            : null)
                                         ->afterStateUpdated(function ($state, Get $get, Set $set) {
-                                            $type = $get('content_type');
-                                            if ($type === 'song' && $state) {
+                                            if ($get('content_type') === 'song' && $state) {
                                                 $song = Song::find($state);
                                                 $set('subtitle', $song?->firstline);
                                             }
                                         }),
+                                    // Media groups: choose, create or edit (including the images and clips in it)
+                                    MediaGroupResource::picker('content_id')
+                                        ->visible(fn (Get $get) => $get('content_type') === 'mediagroup'),
                                     TextInput::make('title')
                                         ->label(fn (Get $get) => $get('content_type') === 'bible' ? 'Reference (e.g. John 1:1-10)' : 'Title')
                                         ->required(fn (Get $get) => $get('content_type') === 'bible')
@@ -190,6 +213,8 @@ class ServiceForm
                                         $title = $data['title'];
                                     } elseif ($data['content_type'] == "reading"){
                                         $title = "Bible reading";
+                                    } elseif ($data['content_type'] == "sermon"){
+                                        $title = "Sermon";
                                     } else {
                                         $title= null;
                                     }
@@ -228,9 +253,9 @@ class ServiceForm
                                                     return 'heroicon-o-book-open';
                                                 case 'prayer':
                                                     return 'heroicon-o-microphone';
-                                                case 'media': 
+                                                case 'media':
                                                     return 'heroicon-o-photo';
-                                                case 'mediagroup': 
+                                                case 'mediagroup':
                                                     return 'heroicon-o-video-camera';
                                                 default:
                                                     return '';
@@ -250,8 +275,9 @@ class ServiceForm
                                                 case 'media':
                                                     $file = MediaFile::find($record->content_id);
                                                     return $file ? $file->title : 'Unknown media';
-                                                case 'mediagroup': $g = MediaGroup::find($record->content_id); 
-                                                    return $g ? $g->title : 'Unknown group';
+                                                case 'mediagroup':
+                                                    $group = MediaGroup::withCount('items')->find($record->content_id);
+                                                    return $group ? $group->title . ' (' . $group->items_count . ')' : 'Unknown group';
                                                 default:
                                                     return $record->title;
                                             }
@@ -277,13 +303,15 @@ class ServiceForm
                                         $itemData = $component->getRawItemState($arguments['item']);
                                         $type = $itemData['content_type'] ?? null;
                                         if (!$type || empty($itemData['content_id'])) return false;
-                                        return in_array($type, ['song', 'prayer']);
+                                        return in_array($type, ['song', 'prayer', 'media', 'mediagroup']);
                                     })
                                     ->url(function (array $arguments, Repeater $component) {
                                         $itemData = $component->getRawItemState($arguments['item']);
                                         return match ($itemData['content_type']) {
                                             'song' => route('filament.admin.worship.resources.songs.edit', ['record' => $itemData['content_id']]),
                                             'prayer' => route('filament.admin.worship.resources.prayers.edit', ['record' => $itemData['content_id']]),
+                                            'media' => MediaFileResource::getUrl('index'),
+                                            'mediagroup' => MediaGroupResource::getUrl('index'),
                                             default => null,
                                         };
                                     })
@@ -300,53 +328,53 @@ class ServiceForm
                                             'id' => $setitem->id,
                                             'content_type' => $setitem->content_type,
                                             'content_id' => $setitem->content_id,
+                                            'title' => $setitem->title,
                                             'subtitle' => $setitem->subtitle,
                                         ];
                                     })
                                     ->schema([
                                         Select::make('content_type')
                                             ->label('Type')
-                                            ->options([
-                                                'song' => 'Song',
-                                                'prayer' => 'Prayer',
-                                                'reading' => 'Bible reading',
-                                                'bible' => 'Bible text',
-                                                'media' => 'Image or video',
-                                                'sermon' => 'Sermon',
-                                                'other' => 'Other'
-                                            ])
+                                            ->options(self::itemTypes())
                                             ->live()
                                             ->afterStateUpdated(fn(Set $set) => $set('content_id', null)),
 
                                         Select::make('content_id')
                                             ->label('Select content')
                                             ->searchable()
-                                            ->reactive()
-                                            ->options(function (Get $get) {
-                                                $type = $get('content_type');
-                                                return match ($type) {
-                                                    'song' => Song::orderBy('title')->pluck('title', 'id')->toArray(),
-                                                    'prayer' => Prayer::orderBy('title')->pluck('title', 'id')->toArray(),
-                                                    default => [],
-                                                };
-                                            })
-                                            ->visible(fn (Get $get) => $get('content_type') === 'song' || $get('content_type') === 'prayer')
+                                            ->live()
+                                            ->options(fn (Get $get) => self::contentOptions($get('content_type')))
+                                            ->visible(fn (Get $get) => in_array($get('content_type'), ['song', 'prayer', 'media', 'bible']))
                                             ->afterStateUpdated(function($state, Get $get, Set $set) {
-                                                $type = $get('content_type');
-                                                if ($type == "song"){
+                                                if ($get('content_type') == "song" && $state){
                                                     $song=Song::find($state);
                                                     $set('subtitle', $song->firstline ?? '');
                                                 }
                                             }),
+                                        MediaGroupResource::picker('content_id')
+                                            ->visible(fn (Get $get) => $get('content_type') === 'mediagroup'),
+                                        TextInput::make('title')
+                                            ->label(fn (Get $get) => $get('content_type') === 'bible' ? 'Reference (e.g. John 1:1-10)' : 'Title')
+                                            ->required(fn (Get $get) => $get('content_type') === 'bible')
+                                            ->visible(fn (Get $get) => in_array($get('content_type'), ['other', 'bible'])),
                                         Hidden::make('id')->default(fn (Get $get) => $get('id')),
                                         TextInput::make('subtitle')->label('Optional note'),
                                     ])
                                     ->action(function (array $data, callable $set) {
-                                        Setitem::whereKey($data['id'])->update([
+                                        $type = $data['content_type'] ?? null;
+                                        $update = [
                                             'subtitle' => $data['subtitle'] ?? null,
-                                            'content_type' => $data['content_type'] ?? null,
+                                            'content_type' => $type,
                                             'content_id' => $data['content_id'] ?? null,
-                                        ]);
+                                        ];
+                                        // Songs, prayers, media and groups take their title from the content itself.
+                                        $update['title'] = match ($type) {
+                                            'other', 'bible' => $data['title'] ?? null,
+                                            'reading' => 'Bible reading',
+                                            'sermon' => 'Sermon',
+                                            default => null,
+                                        };
+                                        Setitem::whereKey($data['id'])->update($update);
 
                                         // Update repeater state so UI refreshes
                                         $set('subtitle', $data['subtitle'] ?? null);
