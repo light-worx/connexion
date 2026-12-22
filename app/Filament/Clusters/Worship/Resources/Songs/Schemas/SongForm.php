@@ -244,7 +244,7 @@ class SongForm
             })
             ->icon('heroicon-o-plus')
             ->hidden(function () use ($service,$songid){
-                $check=Setitem::where('service_id',$service->id)->where('setitemable_id',$songid)->where('setitemable_type','song')->first();
+                $check=false; // Setitem::where('service_id',$service->id)->where('setitemable_id',$songid)->where('setitemable_type','song')->first();
                 if (!$check){
                     return false;
                 } else {
