@@ -35,7 +35,7 @@ class WebController extends Controller
         $data['sermon']=Service::with('person','series')->whereNotNull('audio')->orderBy('servicedate','DESC')->first();
         $data['pageName'] = "Home";*/
         $data=[];
-        return view('church::web.home',$data);
+        return view('web.home',$data);
     }
 
 

@@ -94,6 +94,9 @@ func defaultAppearance() Appearance {
 type MediaState struct {
 	Playing bool `json:"playing"`
 	Restart int  `json:"restart"`
+	// Started is false while a clip is waiting for the operator: the screen stays
+	// blank until they start it. Once started it stays visible, even when paused.
+	Started bool `json:"started"`
 }
 
 type SlideshowState struct {
@@ -126,7 +129,7 @@ func NewHub() *Hub { return newHub(time.Second, 250*time.Millisecond) }
 
 func newHub(unit, tick time.Duration) *Hub {
 	h := &Hub{
-		state: State{Mode: "blank", Media: MediaState{Playing: true}, Appearance: defaultAppearance(), Sync: SyncState{Today: []ListedService{}}},
+		state: State{Mode: "blank", Media: MediaState{}, Appearance: defaultAppearance(), Sync: SyncState{Today: []ListedService{}}},
 		subs:  map[chan []byte]struct{}{},
 		unit:  unit,
 	}
@@ -175,12 +178,20 @@ func (h *Hub) SetBundle(b *Bundle, source string) {
 		h.state.Slideshow.Running = h.state.Slideshow.Running && h.hasSlideshow()
 	} else {
 		h.state.Item, h.state.Slide, h.state.Mode = 0, 0, "blank"
-		h.state.Media.Playing = true
+		h.armMediaLocked()
 		h.state.Slideshow.Running = h.hasSlideshow()
 		h.slideStart = time.Now()
 	}
 	h.state.Rev++
 	h.broadcastLocked()
+}
+
+// armMediaLocked prepares the video controls for the slide just arrived at. A clip
+// waits, paused behind a blank screen, until the operator starts it, so it never
+// surprises anyone. Clips inside a slideshow are part of the show and start by themselves.
+func (h *Hub) armMediaLocked() {
+	auto := h.hasSlideshow()
+	h.state.Media.Playing, h.state.Media.Started = auto, auto
 }
 
 // CurrentServiceID is the service on screen, or 0 if none.
@@ -299,12 +310,12 @@ func (h *Hub) Control(action string, item, slide int) error {
 	case "blank":
 		h.state.Mode = "blank"
 	case "play":
-		h.state.Media.Playing = true
+		h.state.Media.Playing, h.state.Media.Started = true, true
 	case "pause":
 		h.state.Media.Playing = false
 	case "restart":
 		h.state.Media.Restart++
-		h.state.Media.Playing = true
+		h.state.Media.Playing, h.state.Media.Started = true, true
 	case "slideshow_play":
 		h.state.Slideshow.Running = h.hasSlideshow()
 		h.slideStart = time.Now()
@@ -315,7 +326,7 @@ func (h *Hub) Control(action string, item, slide int) error {
 	}
 
 	if moved {
-		h.state.Media.Playing = true // a new slide's video starts playing
+		h.armMediaLocked()
 		h.slideStart = time.Now()
 		if h.state.Item != prevItem {
 			h.state.Slideshow.Running = h.hasSlideshow() // entering an image group starts its slideshow
@@ -407,7 +418,7 @@ func (h *Hub) stepSlideshowLocked(now time.Time) bool {
 		return true
 	}
 	h.slideStart = now
-	h.state.Media.Playing = true // a clip that comes up next starts by itself
+	h.state.Media.Playing, h.state.Media.Started = true, true // a clip that comes up next starts by itself
 	return true
 }
 

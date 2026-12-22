@@ -561,8 +561,11 @@ function render(s) {
   const isVideo = !!(cur && cur.media && cur.media.type === 'video');
   $('#mediaBtns').hidden = !isVideo;
   const pb = $('#bPlay');
-  pb.textContent = s.media && s.media.playing ? 'Pause video' : 'Play video';
-  pb.dataset.act = s.media && s.media.playing ? 'pause' : 'play';
+  const started = !!(s.media && s.media.started), playingNow = !!(s.media && s.media.playing);
+  pb.textContent = !started ? 'Start video' : playingNow ? 'Pause video' : 'Play video';
+  pb.dataset.act = playingNow ? 'pause' : 'play';
+  pb.classList.toggle('primary', !started);
+  pb.title = started ? '' : 'The screen stays blank until you start the video';
 
   const ss = item && item.slideshow;
   $('#showBtns').hidden = !ss;

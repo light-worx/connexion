@@ -210,9 +210,11 @@ function render(s) {
   if (applyAppearance(s.appearance)) shownKey = null;   // new look: rebuild and refit
   const sl = currentSlide(s);
   const live = s.mode === 'live' && !!sl;
-  document.body.classList.toggle('blank', !live);
+  // A clip waiting for the operator: the screen stays blank (the film loads behind it) until it is started.
+  const holding = !!(live && sl.kind === 'media' && sl.media && sl.media.type === 'video' && !s.media.started);
+  document.body.classList.toggle('blank', !live || holding);
 
-  let playing = live;
+  let playing = live && !holding;
   if (live) {
     if (lowerThird && sl.kind === 'media') {
       // Nothing to caption, and a picture or film would cover the camera.
