@@ -4,6 +4,7 @@ namespace App\Presentation;
 
 use App\Models\BibleVersion;
 use App\Models\MediaFile;
+use App\Models\MediaGroup;
 use App\Models\Prayer;
 use App\Models\Service;
 use App\Models\Song;
@@ -29,13 +30,18 @@ class SlideBuilder
         $media = MediaFile::whereIn('id', $setitems->where('content_type', 'media')->pluck('content_id'))
             ->get()->keyBy('id');
 
+        $groups = MediaGroup::with('items.file')
+            ->whereIn('id', $setitems->where('content_type', 'mediagroup')->pluck('content_id'))
+            ->get()->keyBy('id');
+
         $versions = BibleVersion::where('verse_count', '>', 0)->get()->keyBy('id');
         $default  = $versions->firstWhere('is_default', true) ?? $versions->first();
 
         $items = [];
         foreach ($setitems as $si) {
-            $title  = $si->title ?: ucfirst((string) $si->content_type);
-            $slides = null;
+            $title     = $si->title ?: ucfirst((string) $si->content_type);
+            $slides    = null;
+            $slideshow = null;
 
             switch ($si->content_type) {
                 case 'song':
@@ -64,6 +70,19 @@ class SlideBuilder
                     }
                     break;
 
+                case 'mediagroup': // several images; optionally a timed slideshow
+                    if ($group = $groups->get($si->content_id)) {
+                        $title  = $group->title;
+                        $slides = $this->groupSlides($group);
+                        if ($slides && $group->slideshow) {
+                            $slideshow = [
+                                'interval' => max(1, (int) $group->interval_seconds),
+                                'loop'     => (bool) $group->loop,
+                            ];
+                        }
+                    }
+                    break;
+
                 case 'bible':   // title holds the reference, content_id the version
                     $title  = trim((string) $si->title);
                     $slides = $this->bibleSlides($title, $versions->get($si->content_id) ?? $default);
@@ -87,7 +106,7 @@ class SlideBuilder
             }
             unset($slide);
 
-            $items[] = [
+            $item = [
                 'id'       => $si->id,
                 'type'     => $si->content_type ?: 'other',
                 'title'    => $title,
@@ -95,6 +114,10 @@ class SlideBuilder
                 'source'   => ['type' => $si->content_type, 'id' => $si->content_id],
                 'slides'   => $slides,
             ];
+            if ($slideshow) {
+                $item['slideshow'] = $slideshow;
+            }
+            $items[] = $item;
         }
 
         return [
@@ -132,6 +155,27 @@ class SlideBuilder
                 'loop' => (bool) $file->loop,
             ],
         ]];
+    }
+
+    /** One slide per image, in the group's order. Null if the group has no usable images. */
+    protected function groupSlides(MediaGroup $group): ?array
+    {
+        $slides = [];
+        foreach ($group->items as $row) {
+            $file = $row->file;
+            if (! $file) {
+                continue;
+            }
+            if (! $file->hash) {
+                $file->save();      // recalculates the checksum from the stored file
+                $file->refresh();
+            }
+            if ($file->hash) {
+                array_push($slides, ...$this->mediaSlides($file));
+            }
+        }
+
+        return $slides ?: null;
     }
 
     // ── Bible ────────────────────────────────────────────────────────────
@@ -190,20 +234,42 @@ class SlideBuilder
         return $sections;
     }
 
-    /** Blank lines force a split; long blocks are split into balanced chunks. */
+    /**
+     * Blank lines and "||" force a new slide ("||" is never shown). If a section
+     * uses "||", the author has chosen the breaks, so no automatic splitting is
+     * done there: the presenter simply shrinks the text to fit. Sections without
+     * it are split automatically into balanced chunks.
+     */
     protected function chunkSection(array $lines): array
     {
+        $manual = false;
         $groups = [[]];
         foreach ($lines as $line) {
-            if ($line === '') {
+            if (str_contains($line, '||')) {
+                $manual = true;
+                foreach (explode('||', $line) as $i => $part) {
+                    if ($i > 0) {
+                        $groups[] = [];                      // the slide break
+                    }
+                    $part = trim($part);
+                    if ($part !== '') {
+                        $groups[array_key_last($groups)][] = $part;
+                    }
+                }
+            } elseif ($line === '') {
                 $groups[] = [];
             } else {
                 $groups[array_key_last($groups)][] = $line;
             }
         }
 
+        $groups = array_values(array_filter($groups));
+        if ($manual) {
+            return $groups;
+        }
+
         $chunks = [];
-        foreach (array_filter($groups) as $group) {
+        foreach ($groups as $group) {
             $n     = count($group);
             $parts = (int) ceil($n / $this->songLines);
             $base  = intdiv($n, $parts);

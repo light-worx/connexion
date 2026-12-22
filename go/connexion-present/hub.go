@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"sync"
 	"time"
 )
@@ -41,13 +42,20 @@ type Slide struct {
 	Media  *MediaRef `json:"media,omitempty"`
 }
 
+// SlideshowCfg marks an item (an image group) whose slides advance by themselves.
+type SlideshowCfg struct {
+	Interval int  `json:"interval"` // seconds per slide
+	Loop     bool `json:"loop"`
+}
+
 type Item struct {
-	ID       int             `json:"id"`
-	Type     string          `json:"type"`
-	Title    string          `json:"title"`
-	Subtitle *string         `json:"subtitle"`
-	Source   json.RawMessage `json:"source"`
-	Slides   []Slide         `json:"slides"`
+	ID        int             `json:"id"`
+	Type      string          `json:"type"`
+	Title     string          `json:"title"`
+	Subtitle  *string         `json:"subtitle"`
+	Source    json.RawMessage `json:"source"`
+	Slideshow *SlideshowCfg   `json:"slideshow,omitempty"`
+	Slides    []Slide         `json:"slides"`
 }
 
 type ServiceInfo struct {
@@ -68,6 +76,19 @@ type Bundle struct {
 
 // ── Live state shared with every connected screen ───────────────────────────
 
+// Appearance is the look of text slides. FontSize is the largest size text may
+// be, in pixels on a 1080-high screen; the output shrinks text below it to fit.
+type Appearance struct {
+	FontFamily string `json:"font_family"`
+	FontSize   int    `json:"font_size"`
+	Background string `json:"background"`
+	TextColor  string `json:"text_color"`
+}
+
+func defaultAppearance() Appearance {
+	return Appearance{FontFamily: "Segoe UI", FontSize: 80, Background: "#000000", TextColor: "#ffffff"}
+}
+
 // MediaState is the operator's video transport. Restart is a counter: every
 // change tells the output to jump back to the start.
 type MediaState struct {
@@ -75,28 +96,42 @@ type MediaState struct {
 	Restart int  `json:"restart"`
 }
 
+type SlideshowState struct {
+	Running bool `json:"running"`
+}
+
 type State struct {
-	Bundle   *Bundle    `json:"bundle"`
-	Media    MediaState `json:"media"`
-	Item     int        `json:"item"`
-	Slide    int        `json:"slide"`
-	Mode     string     `json:"mode"` // live | blank | logo
-	Rev      int        `json:"rev"`
-	Source   string     `json:"source"` // cloud | cache
-	SyncedAt string     `json:"synced_at"`
+	Bundle     *Bundle        `json:"bundle"`
+	Item       int            `json:"item"`
+	Slide      int            `json:"slide"`
+	Mode       string         `json:"mode"` // live (showing) | blank
+	Media      MediaState     `json:"media"`
+	Slideshow  SlideshowState `json:"slideshow"`
+	Appearance Appearance     `json:"appearance"`
+	Rev        int            `json:"rev"`
+	Source     string         `json:"source"` // cloud | cache
+	SyncedAt   string         `json:"synced_at"`
+	Sync       SyncState      `json:"sync"`
 }
 
 type Hub struct {
-	mu    sync.Mutex
-	state State
-	subs  map[chan []byte]struct{}
+	mu         sync.Mutex
+	state      State
+	subs       map[chan []byte]struct{}
+	slideStart time.Time     // when the current slide appeared (for slideshows)
+	unit       time.Duration // one "second" of slideshow interval (shortened in tests)
 }
 
-func NewHub() *Hub {
-	return &Hub{
-		state: State{Mode: "blank", Media: MediaState{Playing: true}},
+func NewHub() *Hub { return newHub(time.Second, 250*time.Millisecond) }
+
+func newHub(unit, tick time.Duration) *Hub {
+	h := &Hub{
+		state: State{Mode: "blank", Media: MediaState{Playing: true}, Appearance: defaultAppearance(), Sync: SyncState{Today: []ListedService{}}},
 		subs:  map[chan []byte]struct{}{},
+		unit:  unit,
 	}
+	go h.runSlideshows(tick)
+	return h
 }
 
 // SetBundle installs a bundle. If it is the same service as before (a
@@ -106,19 +141,97 @@ func (h *Hub) SetBundle(b *Bundle, source string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	same := h.state.Bundle != nil && h.state.Bundle.Service.ID == b.Service.ID
+	old := h.state.Bundle
+	same := old != nil && old.Service.ID == b.Service.ID
+
+	// Where the operator is, by identity, so edits made above or below don't move them.
+	curItem, curSlide := -1, ""
+	if same && h.state.Item < len(old.Items) {
+		oi := old.Items[h.state.Item]
+		curItem = oi.ID
+		if h.state.Slide < len(oi.Slides) {
+			curSlide = oi.Slides[h.state.Slide].ID
+		}
+	}
 	h.state.Bundle = b
 	h.state.Source = source
 	h.state.SyncedAt = time.Now().Format(time.RFC3339)
 
 	if same {
+		for i, it := range b.Items {
+			if it.ID != curItem {
+				continue
+			}
+			h.state.Item = i
+			for n, sl := range it.Slides {
+				if curSlide != "" && sl.ID == curSlide {
+					h.state.Slide = n
+					break
+				}
+			}
+			break
+		}
 		h.clamp()
+		h.state.Slideshow.Running = h.state.Slideshow.Running && h.hasSlideshow()
 	} else {
 		h.state.Item, h.state.Slide, h.state.Mode = 0, 0, "blank"
 		h.state.Media.Playing = true
+		h.state.Slideshow.Running = h.hasSlideshow()
+		h.slideStart = time.Now()
 	}
 	h.state.Rev++
 	h.broadcastLocked()
+}
+
+// CurrentServiceID is the service on screen, or 0 if none.
+func (h *Hub) CurrentServiceID() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.state.Bundle == nil {
+		return 0
+	}
+	return h.state.Bundle.Service.ID
+}
+
+// ConfirmCloud marks the loaded copy as current when Connexion reports the same
+// version, so a copy resumed from disk at start stops saying "saved copy".
+func (h *Hub) ConfirmCloud(id int, hash string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	b := h.state.Bundle
+	if b == nil || b.Service.ID != id || b.Hash != hash || h.state.Source == "cloud" {
+		return
+	}
+	h.state.Source = "cloud"
+	h.state.SyncedAt = time.Now().Format(time.RFC3339)
+	h.state.Rev++
+	h.broadcastLocked()
+}
+
+// SetSync publishes the connection status; screens are only told if it changed.
+func (h *Hub) SetSync(s SyncState) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if reflect.DeepEqual(h.state.Sync, s) {
+		return
+	}
+	h.state.Sync = s
+	h.state.Rev++
+	h.broadcastLocked()
+}
+
+func (h *Hub) SetAppearance(a Appearance) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.state.Appearance = a
+	h.state.Rev++
+	h.broadcastLocked()
+}
+
+func (h *Hub) Appearance() Appearance {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.state.Appearance
 }
 
 func (h *Hub) clamp() {
@@ -135,6 +248,14 @@ func (h *Hub) clamp() {
 	}
 }
 
+// hasSlideshow reports whether the current item is an auto-advancing image group.
+func (h *Hub) hasSlideshow() bool {
+	b := h.state.Bundle
+	return b != nil && h.state.Item < len(b.Items) && b.Items[h.state.Item].Slideshow != nil
+}
+
+// Control applies an operator action. Moving between slides never changes
+// whether the output is showing or blanked; only show/blank do that.
 func (h *Hub) Control(action string, item, slide int) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -144,33 +265,39 @@ func (h *Hub) Control(action string, item, slide int) error {
 		return errors.New("no service loaded")
 	}
 
+	prevItem := h.state.Item
+	moved := false
+
 	switch action {
 	case "next":
 		h.step(1)
+		moved = true
 	case "prev":
 		h.step(-1)
+		moved = true
 	case "nextitem":
 		if h.state.Item+1 < len(b.Items) {
 			h.state.Item++
 			h.state.Slide = 0
 		}
-		h.state.Mode = "live"
-		h.state.Media.Playing = true
+		moved = true
 	case "previtem":
 		if h.state.Item > 0 {
 			h.state.Item--
 			h.state.Slide = 0
 		}
-		h.state.Mode = "live"
-		h.state.Media.Playing = true
+		moved = true
 	case "goto":
 		if item < 0 || item >= len(b.Items) || slide < 0 || slide >= len(b.Items[item].Slides) {
 			return errors.New("slide out of range")
 		}
-		h.state.Item, h.state.Slide, h.state.Mode = item, slide, "live"
-		h.state.Media.Playing = true
-	case "blank", "logo", "live":
-		h.state.Mode = action
+		h.state.Item, h.state.Slide = item, slide
+		moved = true
+	case "live":
+		h.state.Mode = "live"
+		h.slideStart = time.Now() // a slideshow starts from a full interval when shown
+	case "blank":
+		h.state.Mode = "blank"
 	case "play":
 		h.state.Media.Playing = true
 	case "pause":
@@ -178,8 +305,21 @@ func (h *Hub) Control(action string, item, slide int) error {
 	case "restart":
 		h.state.Media.Restart++
 		h.state.Media.Playing = true
+	case "slideshow_play":
+		h.state.Slideshow.Running = h.hasSlideshow()
+		h.slideStart = time.Now()
+	case "slideshow_pause":
+		h.state.Slideshow.Running = false
 	default:
 		return fmt.Errorf("unknown action %q", action)
+	}
+
+	if moved {
+		h.state.Media.Playing = true // a new slide's video starts playing
+		h.slideStart = time.Now()
+		if h.state.Item != prevItem {
+			h.state.Slideshow.Running = h.hasSlideshow() // entering an image group starts its slideshow
+		}
 	}
 
 	h.state.Rev++
@@ -205,8 +345,89 @@ func (h *Hub) step(d int) {
 			s = max(len(b.Items[i].Slides)-1, 0)
 		}
 	}
-	h.state.Item, h.state.Slide, h.state.Mode = i, s, "live"
-	h.state.Media.Playing = true // a new slide's video starts playing
+	h.state.Item, h.state.Slide = i, s
+}
+
+// runSlideshows advances image groups on their timer. It only runs while the
+// output is showing, so the first image gets its full time when you press Show.
+func (h *Hub) runSlideshows(tick time.Duration) {
+	t := time.NewTicker(tick)
+	defer t.Stop()
+	for now := range t.C {
+		h.mu.Lock()
+		if h.advanceLocked(now) {
+			h.state.Rev++
+			h.broadcastLocked()
+		}
+		h.mu.Unlock()
+	}
+}
+
+// slideshowActive reports whether the output is showing a running image group.
+func (h *Hub) slideshowActive() bool {
+	return h.state.Mode == "live" && h.state.Slideshow.Running && h.hasSlideshow()
+}
+
+// waitsForVideo is true for a clip that ends its own slide: the slideshow moves
+// on when the video finishes, not after a fixed time. A looping clip never
+// finishes, so it is timed like an image.
+func waitsForVideo(sl Slide) bool {
+	return sl.Media != nil && sl.Media.Type == "video" && !sl.Media.Loop
+}
+
+func (h *Hub) advanceLocked(now time.Time) bool {
+	if !h.slideshowActive() {
+		return false
+	}
+	it := h.state.Bundle.Items[h.state.Item]
+	if h.state.Slide >= len(it.Slides) {
+		return false
+	}
+	if waitsForVideo(it.Slides[h.state.Slide]) {
+		return false // the clip decides when to move on
+	}
+	interval := max(it.Slideshow.Interval, 1)
+	if now.Sub(h.slideStart) < time.Duration(interval)*h.unit {
+		return false
+	}
+	return h.stepSlideshowLocked(now)
+}
+
+// stepSlideshowLocked moves to the next slide of the current image group,
+// wrapping or stopping at the end according to the group's setting.
+func (h *Hub) stepSlideshowLocked(now time.Time) bool {
+	it := h.state.Bundle.Items[h.state.Item]
+	switch {
+	case h.state.Slide+1 < len(it.Slides):
+		h.state.Slide++
+	case it.Slideshow.Loop:
+		h.state.Slide = 0
+	default:
+		h.state.Slideshow.Running = false // reached the end; stay on the last slide
+		return true
+	}
+	h.slideStart = now
+	h.state.Media.Playing = true // a clip that comes up next starts by itself
+	return true
+}
+
+// VideoEnded is called by the output when a clip finishes (or fails to load).
+// It only matters if that clip is the current slide of a running slideshow;
+// duplicate or late reports from other screens are ignored.
+func (h *Hub) VideoEnded(item, slide int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !h.slideshowActive() || h.state.Item != item || h.state.Slide != slide {
+		return
+	}
+	it := h.state.Bundle.Items[item]
+	if slide >= len(it.Slides) || !waitsForVideo(it.Slides[slide]) {
+		return
+	}
+	if h.stepSlideshowLocked(time.Now()) {
+		h.state.Rev++
+		h.broadcastLocked()
+	}
 }
 
 func (h *Hub) Snapshot() []byte {

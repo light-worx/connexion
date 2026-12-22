@@ -28,6 +28,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use App\Models\Prayer;
 use App\Models\MediaFile;
+use App\Models\MediaGroup;
 use App\Models\BibleVersion;
 use App\Models\Service;
 use App\Models\Setitem;
@@ -138,6 +139,7 @@ class ServiceForm
                                             'bible' => 'Bible text',
                                             'media' => 'Image or video',
                                             'sermon' => 'Sermon',
+                                            'mediagroup' => 'Image group (slideshow)',
                                             'other' => 'Other'
                                         ])
                                         ->default('song')
@@ -161,11 +163,12 @@ class ServiceForm
                                                 'song'   => Song::orderBy('title')->pluck('title', 'id'),
                                                 'prayer' => Prayer::orderBy('title')->pluck('title', 'id'),
                                                 'media'  => MediaFile::orderBy('title')->pluck('title', 'id'),
+                                                'mediagroup' => MediaGroup::orderBy('title')->pluck('title', 'id'),
                                                 'bible'  => BibleVersion::orderBy('abbreviation')->pluck('abbreviation', 'id'),
                                                 default  => [],
                                             };
                                         })
-                                        ->visible(fn (Get $get) => in_array($get('content_type'), ['song', 'prayer', 'media', 'bible']))
+                                        ->visible(fn (Get $get) => in_array($get('content_type'), ['song', 'prayer', 'media', 'mediagroup','bible']))
                                         ->afterStateUpdated(function ($state, Get $get, Set $set) {
                                             $type = $get('content_type');
                                             if ($type === 'song' && $state) {
@@ -225,9 +228,10 @@ class ServiceForm
                                                     return 'heroicon-o-book-open';
                                                 case 'prayer':
                                                     return 'heroicon-o-microphone';
-                                                case 'media':
-                                                    $file = MediaFile::find($record->content_id);
-                                                    return $file ? $file->title : 'Unknown media';
+                                                case 'media': 
+                                                    return 'heroicon-o-photo';
+                                                case 'mediagroup': 
+                                                    return 'heroicon-o-video-camera';
                                                 default:
                                                     return '';
                                             }
@@ -243,6 +247,11 @@ class ServiceForm
                                                 case 'prayer':
                                                     $prayer = Prayer::find($record->content_id);
                                                     return $prayer ? $prayer->title : 'Unknown prayer';
+                                                case 'media':
+                                                    $file = MediaFile::find($record->content_id);
+                                                    return $file ? $file->title : 'Unknown media';
+                                                case 'mediagroup': $g = MediaGroup::find($record->content_id); 
+                                                    return $g ? $g->title : 'Unknown group';
                                                 default:
                                                     return $record->title;
                                             }

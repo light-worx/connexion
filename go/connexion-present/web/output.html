@@ -5,16 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Output</title>
 <style>
-  :root { --bg: #000; --fg: #fff; }
+  :root { --bg: #000; --fg: #fff; --font: "Segoe UI"; }
   * { box-sizing: border-box; }
+  /* This page is what the congregation sees: no cursor, nothing selectable, nothing but the slide. */
+  html, body, * { cursor: none !important; user-select: none; }
   html, body {
     margin: 0; height: 100%; overflow: hidden;
     background: var(--bg); color: var(--fg);
-    font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    font-family: var(--font), system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   }
-  body.transparent { background: transparent; }
 
   #box { position: absolute; inset: 5vh 6vw; display: flex; align-items: center; justify-content: center; }
+  #box.empty { display: none; }
   #text {
     width: 100%; text-align: center; font-weight: 600; line-height: 1.22;
     text-shadow: 0 .04em .1em rgba(0,0,0,.55); overflow-wrap: break-word;
@@ -32,25 +34,28 @@
   body.showmedia #box { display: none; }
   body.showmedia #media { display: flex; }
 
-  #logo { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; }
-  #logo img { max-width: 70%; max-height: 70%; }
-
-/* This page is what the congregation sees: no cursor, nothing selectable, nothing but the slide. */
-  html, body, * { cursor: none !important; user-select: none; }
-
   body.blank #box, body.blank #media { display: none; }
-  body.logo #box, body.logo #media { display: none; }
-  body.logo #logo { display: flex; }
+
+  /* ── OBS view (?mode=transparent): a caption bar over the bottom eighth, nothing elsewhere ── */
+  html.transparent, html.transparent body { background: transparent; }   /* both, or the root paints black over the camera */
+  body.transparent #box {
+    inset: auto 0 0 0; height: 12.5vh; padding: .9vh 4vw;
+    background: rgba(0, 0, 0, .62);
+  }
+  body.transparent #text { color: #fff; font-weight: 600; line-height: 1.2; text-shadow: none; text-align: center; }
+  body.transparent #text p { margin: 0; }
+  body.transparent #media { display: none !important; }
 </style>
 </head>
 <body>
   <div id="box"><div id="text"></div></div>
   <div id="media"></div>
-  <div id="logo"><img src="/logo.png" alt="" onerror="this.style.display='none'"></div>
 
 <script>
 const q = new URLSearchParams(location.search);
-if (q.get('mode') === 'transparent') document.body.classList.add('transparent');
+const lowerThird = q.get('mode') === 'transparent';
+const previewMode = q.get('mode') === 'preview';   // used by the control page to show an arbitrary slide
+if (lowerThird) { document.documentElement.classList.add('transparent'); document.body.classList.add('transparent'); }
 
 const box = document.getElementById('box');
 const text = document.getElementById('text');
@@ -58,31 +63,76 @@ const mediaEl = document.getElementById('media');
 
 const topLevel = window.parent === window;      // false inside the control page's preview
 
-const previewMode = q.get('mode') === 'preview';   // used by the control page to show an arbitrary slide
 let target = null;                                  // preview mode: {item, slide} sent by the control page
-let state = null, shownKey = null, video = null, lastRestart = 0, needsSound = false;
+let state = null, shownKey = null, video = null, lastRestart = 0, needsSound = false, appKey = '';
+
+// ── appearance (set from the control page's menu) ───────────────────────────
+function applyAppearance(a) {
+  if (!a) return false;
+  const key = JSON.stringify(a);
+  if (key === appKey) return false;
+  appKey = key;
+  const r = document.documentElement.style;
+  r.setProperty('--bg', a.background);
+  r.setProperty('--fg', a.text_color);
+  r.setProperty('--font', '"' + a.font_family + '"');
+  return true;
+}
+// The chosen size is the largest text may be, measured as pixels on a 1080-high screen.
+function maxFontPx() {
+  const size = state && state.appearance ? state.appearance.font_size : 80;
+  return size * (window.innerHeight / 1080);
+}
 
 function currentSlide(s) {
   const it = s.bundle && s.bundle.items[s.item];
   return it && it.slides[s.slide];
 }
 
-// Largest font size at which the slide still fits its box.
+function innerSize(el) {
+  const cs = getComputedStyle(el);
+  return {
+    w: el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+    h: el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom),
+  };
+}
+
+// Largest font size that fits the box, but never larger than the chosen maximum.
 function fit() {
-  if (!box.clientHeight) return;
+  const { w, h } = innerSize(box);
+  if (!(h > 0) || !(w > 0)) return;
   let lo = 8;
-  let hi = Math.min(box.clientHeight * 0.14, box.clientWidth / 3);
+  let hi = Math.max(maxFontPx(), lo);
   for (let i = 0; i < 12; i++) {
     const mid = (lo + hi) / 2;
     text.style.fontSize = mid + 'px';
-    if (text.scrollHeight <= box.clientHeight && text.scrollWidth <= box.clientWidth) lo = mid;
+    if (text.scrollHeight <= h && text.scrollWidth <= w) lo = mid;
     else hi = mid;
   }
   text.style.fontSize = lo + 'px';
 }
 
+// OBS caption: lines joined with " | " so the text stays short.
+function lowerThirdText(sl) {
+  if (sl.flow === 'verses' && sl.verses && sl.verses.length) {
+    return sl.verses.map(v => v.text).join(' ') + (sl.ref ? ' \u2014 ' + sl.ref : '');
+  }
+  return (sl.lines || []).map(l => l.trim()).filter(Boolean).join(' | ');
+}
+
 function buildText(sl) {
   text.replaceChildren();
+
+  if (lowerThird) {
+    text.className = '';
+    const s = lowerThirdText(sl);
+    box.classList.toggle('empty', !s);
+    if (s) { const p = document.createElement('p'); p.textContent = s; text.append(p); }
+    fit();
+    return;
+  }
+
+  box.classList.remove('empty');
   text.className = sl.kind === 'title' ? 'title' : (sl.flow === 'verses' ? 'verses' : '');
   const lines = sl.lines || [];
 
@@ -111,6 +161,13 @@ function dropVideo() {
   mediaEl.replaceChildren();
 }
 
+function reportEnded(at) {
+  fetch('/api/video-ended', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ item: at.item, slide: at.slide, from: topLevel ? 'window' : 'preview' }),
+  }).catch(() => {});
+}
+
 function buildMedia(sl, s) {
   dropVideo();
   const m = sl.media;
@@ -119,6 +176,11 @@ function buildMedia(sl, s) {
     const v = document.createElement('video');
     v.src = url; v.playsInline = true; v.preload = 'auto'; v.loop = !!m.loop;
     v.muted = !topLevel || previewMode;      // previews are always silent
+    if (!previewMode) {                      // a clip in a slideshow moves it on when it finishes (or fails)
+      const at = { item: s.item, slide: s.slide };
+      v.addEventListener('ended', () => reportEnded(at));
+      v.addEventListener('error', () => reportEnded(at));
+    }
     mediaEl.append(v);
     video = v;
     lastRestart = s.media.restart;
@@ -145,22 +207,28 @@ function applyVideo(s, live) {
 
 function render(s) {
   state = s;
+  if (applyAppearance(s.appearance)) shownKey = null;   // new look: rebuild and refit
   const sl = currentSlide(s);
-  const mode = (s.mode === 'live' && !sl) ? 'blank' : s.mode;
-  const live = mode === 'live';
-  document.body.classList.toggle('blank', mode === 'blank');
-  document.body.classList.toggle('logo', mode === 'logo');
+  const live = s.mode === 'live' && !!sl;
+  document.body.classList.toggle('blank', !live);
 
+  let playing = live;
   if (live) {
-    document.body.classList.toggle('showmedia', sl.kind === 'media');
-    const key = s.bundle.hash + ':' + s.item + ':' + s.slide;
-    if (key !== shownKey) {
-      shownKey = key;
-      if (sl.kind === 'media') buildMedia(sl, s);
-      else { dropVideo(); buildText(sl); }
+    if (lowerThird && sl.kind === 'media') {
+      // Nothing to caption, and a picture or film would cover the camera.
+      dropVideo(); shownKey = null; playing = false;
+      document.body.classList.add('blank');
+    } else {
+      document.body.classList.toggle('showmedia', sl.kind === 'media');
+      const key = s.item + ':' + s.slide + ':' + JSON.stringify(sl);   // the slide itself, so edits elsewhere never restart a video
+      if (key !== shownKey) {
+        shownKey = key;
+        if (sl.kind === 'media') buildMedia(sl, s);
+        else { dropVideo(); buildText(sl); }
+      }
     }
   }
-  applyVideo(s, live);   // pauses while blanked, resumes when shown again
+  applyVideo(s, playing);   // pauses while blanked, resumes when shown again
 }
 
 // ── Full screen. Nothing is ever drawn here except the slide. ──────────────
@@ -177,25 +245,24 @@ function goFull() {
 document.addEventListener('click', () => {
   if (video && needsSound) { video.muted = false; needsSound = false; }  // browsers allow sound after a click
 });
-if (topLevel && q.get('mode') !== 'transparent') {
+if (topLevel && !lowerThird && !previewMode) {
   document.addEventListener('click', goFull);
   document.addEventListener('keydown', e => { if (e.key === 'f' || e.key === 'F') goFull(); });
 }
 document.addEventListener('contextmenu', e => e.preventDefault());
 window.addEventListener('resize', () => { if (state && !document.body.classList.contains('showmedia')) fit(); });
 
-// EventSource reconnects by itself; the last slide stays on screen if the
-// local connection ever drops.
 // Preview mode shows whatever slide the control page asks for. It never plays
 // video and never follows the live position.
 function renderPreview() {
   if (!state || !state.bundle) return;
+  if (applyAppearance(state.appearance)) shownKey = null;
   const it = target && state.bundle.items[target.item];
   const sl = it && it.slides[target.slide];
-  document.body.classList.remove('blank', 'logo');
+  document.body.classList.remove('blank');
   if (!sl) { document.body.classList.add('blank'); return; }
   document.body.classList.toggle('showmedia', sl.kind === 'media');
-  const key = state.bundle.hash + ':' + target.item + ':' + target.slide;
+  const key = target.item + ':' + target.slide + ':' + JSON.stringify(sl);
   if (key !== shownKey) {
     shownKey = key;
     if (sl.kind === 'media') buildMedia(sl, state);
@@ -208,6 +275,8 @@ window.addEventListener('message', e => {
   if (m && m.type === 'preview') { target = { item: m.item, slide: m.slide }; renderPreview(); }
 });
 
+// EventSource reconnects by itself; the last slide stays on screen if the
+// local connection ever drops.
 const es = new EventSource('/api/events');
 es.onmessage = e => {
   const s = JSON.parse(e.data);

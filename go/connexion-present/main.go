@@ -31,6 +31,8 @@ type Config struct {
 
 	// Optional. Full path to Chrome/Chromium/Edge if it isn't found automatically.
 	Browser string `json:"browser,omitempty"`
+	// Optional. Seconds between checks for changes to today's services (default 20; 0 = only at start and on "Sync now").
+	AutoSyncSeconds *int `json:"auto_sync_seconds,omitempty"`
 	// Optional. "x,y" of the projector screen if the control page can't work it out, e.g. "1920,0".
 	ProjectorPosition string `json:"projector_position,omitempty"`
 }
@@ -39,7 +41,10 @@ type App struct {
 	cfg    Config
 	hub    *Hub
 	client *http.Client
-	proj   Projector
+	// Lists are small; a short timeout keeps the app responsive when offline.
+	listClient *http.Client
+	auto       autoSync
+	proj       Projector
 }
 
 func main() {
@@ -58,8 +63,10 @@ func main() {
 		log.Fatal(err)
 	}
 
-	app := &App{cfg: cfg, hub: NewHub(), client: &http.Client{Timeout: 20 * time.Second}}
+	app := &App{cfg: cfg, hub: NewHub(), client: &http.Client{Timeout: 20 * time.Second}, listClient: &http.Client{Timeout: 8 * time.Second}}
+	app.loadAppearance()
 	app.resumeLast()
+	app.startAutoSync() // finds and loads today's service(s), then watches for edits
 
 	// Ctrl+C or a service stop must not leave a kiosk window behind.
 	sig := make(chan os.Signal, 1)
@@ -73,15 +80,19 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", app.page("web/control.html"))
 	mux.HandleFunc("GET /output", app.page("web/output.html"))
-	mux.HandleFunc("GET /logo.png", app.logo)
 	mux.HandleFunc("GET /media/{name}", app.handleMedia)
 	mux.HandleFunc("GET /api/events", app.hub.serveEvents)
 	mux.HandleFunc("GET /api/state", app.handleState)
 	mux.HandleFunc("GET /api/cached", app.handleCached)
 	mux.HandleFunc("POST /api/sync", app.handleSync)
 	mux.HandleFunc("POST /api/load", app.handleLoad)
+	mux.HandleFunc("POST /api/open", app.handleOpen)
+	mux.HandleFunc("POST /api/refresh", app.handleRefresh)
+	mux.HandleFunc("GET /api/services", app.handleServices)
 	mux.HandleFunc("POST /api/control", app.handleControl)
 	mux.HandleFunc("POST /api/quit", app.handleQuit)
+	mux.HandleFunc("POST /api/video-ended", app.handleVideoEnded)
+	mux.HandleFunc("POST /api/appearance", app.handleAppearance)
 	mux.HandleFunc("GET /api/projector", app.handleProjector)
 	mux.HandleFunc("POST /api/projector", app.handleProjector)
 
@@ -149,16 +160,6 @@ func (a *App) page(name string) http.HandlerFunc {
 	}
 }
 
-// logo.png is optional: drop a file called logo.png in the data folder.
-func (a *App) logo(w http.ResponseWriter, r *http.Request) {
-	p := filepath.Join(a.cfg.DataDir, "logo.png")
-	if _, err := os.Stat(p); err != nil {
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-	http.ServeFile(w, r, p)
-}
-
 // ── API ─────────────────────────────────────────────────────────────────────
 
 func (a *App) handleState(w http.ResponseWriter, r *http.Request) {
@@ -171,6 +172,9 @@ func (a *App) handleSync(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	a.auto.syncMu.Lock()
+	defer a.auto.syncMu.Unlock()
+	a.noteManual()
 	b, raw, err := a.fetchBundle(id)
 	if err != nil {
 		httpError(w, http.StatusBadGateway, err.Error())
@@ -191,6 +195,7 @@ func (a *App) handleLoad(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	a.noteManual()
 	b, err := a.loadBundle(id)
 	if err != nil {
 		httpError(w, http.StatusNotFound, "That service isn't cached on this computer yet")
@@ -238,6 +243,31 @@ func (a *App) handleQuit(w http.ResponseWriter, r *http.Request) {
 	}()
 }
 
+// handleVideoEnded is how a clip in an image group moves its slideshow on.
+// The projector window is the authority; the control page's small preview only
+// counts when no projector window is open (e.g. rehearsing on one screen).
+func (a *App) handleVideoEnded(w http.ResponseWriter, r *http.Request) {
+	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+		httpError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+	var req struct {
+		Item  int    `json:"item"`
+		Slide int    `json:"slide"`
+		From  string `json:"from"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		httpError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+	if req.From == "preview" && a.projectorRunning() {
+		writeJSON(w, map[string]any{"ok": true})
+		return
+	}
+	a.hub.VideoEnded(req.Item, req.Slide)
+	writeJSON(w, map[string]any{"ok": true})
+}
+
 func (a *App) handleCached(w http.ResponseWriter, r *http.Request) {
 	type entry struct {
 		ID    int    `json:"id"`
@@ -269,31 +299,33 @@ func (a *App) handleCached(w http.ResponseWriter, r *http.Request) {
 
 // ── Connexion sync and local cache ──────────────────────────────────────────
 
-func (a *App) fetchBundle(id int) (*Bundle, []byte, error) {
+var errOffline = errors.New("Couldn't reach Connexion. Check the internet connection")
+
+// apiGet asks Connexion for something, with the token, and explains failures in plain words.
+func (a *App) apiGet(path string, client *http.Client) ([]byte, error) {
 	if strings.Contains(a.cfg.BaseURL, "your-connexion-site") || a.cfg.BaseURL == "" {
-		return nil, nil, errors.New("base_url in the config file still isn't set. Edit it and restart")
+		return nil, errors.New("base_url in the config file still isn't set. Edit it and restart")
 	}
 	if a.cfg.Token == "" {
-		return nil, nil, errors.New("token in the config file is empty. Edit it and restart")
+		return nil, errors.New("token in the config file is empty. Edit it and restart")
 	}
-	url := fmt.Sprintf("%s/api/presentation/services/%d/bundle", a.cfg.BaseURL, id)
-	req, _ := http.NewRequest("GET", url, nil)
+	req, _ := http.NewRequest("GET", a.cfg.BaseURL+path, nil)
 	req.Header.Set("Authorization", "Bearer "+a.cfg.Token)
 	req.Header.Set("Accept", "application/json")
 
-	resp, err := a.client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
-		return nil, nil, errors.New("Couldn't reach Connexion. Check the internet connection, or load a cached copy")
+		return nil, errOffline
 	}
 	defer resp.Body.Close()
 
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized:
-		return nil, nil, errors.New("Connexion rejected the token. Check presentation_token in settings and config.json")
+		return nil, errors.New("Connexion rejected the token. Check presentation_token in settings and config.json")
 	case resp.StatusCode == http.StatusNotFound:
-		return nil, nil, errors.New("Service not found, or the presentation module is switched off in Connexion")
+		return nil, errors.New("Not found, or the presentation module is switched off in Connexion")
 	case resp.StatusCode != http.StatusOK:
-		return nil, nil, fmt.Errorf("Connexion returned an error (HTTP %d)", resp.StatusCode)
+		return nil, fmt.Errorf("Connexion returned an error (HTTP %d)", resp.StatusCode)
 	}
 
 	raw := make([]byte, 0, 64*1024)
@@ -302,13 +334,20 @@ func (a *App) fetchBundle(id int) (*Bundle, []byte, error) {
 		n, rerr := resp.Body.Read(buf)
 		raw = append(raw, buf[:n]...)
 		if len(raw) > 20<<20 {
-			return nil, nil, errors.New("Bundle is unexpectedly large")
+			return nil, errors.New("Connexion's response is unexpectedly large")
 		}
 		if rerr != nil {
 			break
 		}
 	}
+	return raw, nil
+}
 
+func (a *App) fetchBundle(id int) (*Bundle, []byte, error) {
+	raw, err := a.apiGet(fmt.Sprintf("/api/presentation/services/%d/bundle", id), a.client)
+	if err != nil {
+		return nil, nil, err
+	}
 	var b Bundle
 	if err := json.Unmarshal(raw, &b); err != nil {
 		return nil, nil, errors.New("Connexion sent a response this app can't read")
