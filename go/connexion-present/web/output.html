@@ -35,6 +35,7 @@
   body.showmedia #media { display: flex; }
 
   body.blank #box, body.blank #media { display: none; }
+  body:not(.transparent).blank { background: #000; }   /* a blanked screen is always black, whatever the chosen background */
 
   /* ── OBS view (?mode=transparent): a caption bar over the bottom eighth, nothing elsewhere ── */
   html.transparent, html.transparent body { background: transparent; }   /* both, or the root paints black over the camera */
