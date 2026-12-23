@@ -1,0 +1,13 @@
+
+name: Laravel Boost
+version: 0.0.1
+schema: v1
+
+mcpServers:
+  - name: Laravel Boost
+    type: stdio
+    command: php
+    args:
+      - artisan
+      - boost:mcp
+    cwd: /var/www/connexion
