@@ -116,7 +116,7 @@ class SongForm
                         TextInput::make('bible')->label('Bible reference')
                             ->maxLength(191),
                         Textarea::make('lyrics')
-                            ->label('Lyrics ({} for sections, [] for chords)')
+                            ->label('Lyrics ({} for sections, [] for chords, || for a new slide)')
                             ->required()
                             ->rows(20)
                             ->columnSpanFull(),
@@ -124,6 +124,7 @@ class SongForm
                             ->state(function (Get $get){
                                     $lyrics=$get('lyrics');
                                     $lyrics=preg_replace('/\[[^\]]*\]/', '', $lyrics);
+                                    $lyrics=str_replace('||','',$lyrics);
                                     $lyrics=str_replace('{V','---[Verse:',$lyrics);
                                     $lyrics=str_replace('{C','---[Chorus:',$lyrics);
                                     $lyrics=str_replace('{P','---[Pre-Chorus:',$lyrics);

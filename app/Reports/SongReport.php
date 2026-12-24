@@ -72,6 +72,10 @@ class SongReport extends BaseReport
         $vo=explode(" ",$this->song->verseorder);
         foreach ($lines as $line) {
             $line=$this->convert_smart_quotes($line);
+            if (trim($line) === '||') { 
+                continue; 
+            }
+            $line = str_replace('||', '', $line);
             if (strpos($line, '}')) {
                 $line=str_replace('{', '', $line);
                 $line=str_replace('}', '', $line);

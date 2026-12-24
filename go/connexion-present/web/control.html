@@ -80,10 +80,12 @@
 
   /* column 1: running order (titles only). Clicking one shows its first slide. */
   #itemsCol { overflow-y: auto; }
-  .itemrow { display: flex; width: 100%; align-items: baseline; gap: .5rem; text-align: left; border: 0; border-bottom: 1px solid var(--line);
+  .itemrow { display: flex; width: 100%; align-items: center; gap: .5rem; text-align: left; border: 0; border-bottom: 1px solid var(--line);
     border-radius: 0; background: transparent; padding: .6rem .8rem; }
   .itemrow .ttl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-  .itemrow .meta { color: var(--mute); font-size: .78rem; }
+  .itemrow .meta { color: var(--mute); display: inline-flex; flex: none; }
+  .itemrow .meta svg { width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .itemrow.current .meta { color: var(--accent); }
   .itemrow.current { background: var(--accent-bg); box-shadow: inset 3px 0 0 var(--accent); }
   .itemrow.current .ttl { color: var(--accent); }
 
@@ -110,7 +112,6 @@
   #pane { display: flex; flex-direction: column; gap: .6rem; min-height: 0; border: 0; background: none; }
   .pv { min-height: 0; display: flex; flex-direction: column; gap: .25rem; }
   #pvLive { flex: 1 1 0; }
-  #pvNext { flex: 1.3 1 0; }
   .pvlabel { flex: none; font-size: .75rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--mute);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #pvLive .pvlabel { color: var(--accent); }
@@ -118,7 +119,6 @@
   .screen { width: min(100cqw, calc(100cqh * 16 / 9)); aspect-ratio: 16 / 9; position: relative;
     background: #000; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
   .screen iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }
-  #pvNext .screen { opacity: .92; }
 
   #buttons, #mediaBtns, #showBtns { flex: none; display: flex; gap: .5rem; align-items: center; }
   #buttons .big, #mediaBtns .big { flex: 1 1 0; padding: .8rem; font-size: 1.05rem; }
@@ -127,11 +127,12 @@
   #showBtns span { flex: 1; }
 
   /* show / blank toggle: one icon button */
-  #toggleShow { flex: none; width: 3.6rem; padding: .6rem 0; display: grid; place-items: center; }
+  #toggleShow { flex: none; padding: .6rem 1rem; display: inline-flex; align-items: center; gap: .5rem; font-weight: 600; }
   #toggleShow svg { width: 1.6rem; height: 1.6rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  #toggleShow.showing { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
-  #toggleShow.blanked { border-color: var(--danger); color: var(--danger); }
-  #toggleShow.showing .eyeoff, #toggleShow.blanked .eye { display: none; }
+  /* The button names what a click will do; the SHOWING / BLANKED badge says what is happening now. */
+  #toggleShow.showing { border-color: var(--danger); color: var(--danger); }                          /* click to blank */
+  #toggleShow.blanked { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); } /* click to show */
+  #toggleShow.showing .eye, #toggleShow.blanked .eyeoff { display: none; }
 
   #stopped { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; text-align: center; background: var(--bg); }
   #stopped[hidden] { display: none; }
@@ -147,7 +148,7 @@
     #itemsCol { max-height: 30vh; }
     .stage { flex: none; container-type: normal; display: block; }
     .screen { width: 100%; }
-    #pvNext, #pvLive { flex: none; }
+    #pvLive { flex: none; }
   }
 </style>
 </head>
@@ -179,7 +180,7 @@
       <button id="openProj" type="button">Open projector (full screen)</button>
       <button id="closeProj" type="button">Close</button>
     </div>
-    <div id="projStatus" class="status">The eye button opens it automatically if it is closed.</div>
+    <div id="projStatus" class="status">The Show button opens it automatically if it is closed.</div>
   </div>
 
   <h2>Appearance of text slides</h2>
@@ -225,10 +226,6 @@
       <div class="pvlabel">Live</div>
       <div class="stage"><div class="screen"><iframe id="liveFrame" src="/output" title="Live output"></iframe></div></div>
     </div>
-    <div class="pv" id="pvNext">
-      <div class="pvlabel" id="nextLabel">Next</div>
-      <div class="stage"><div class="screen"><iframe id="nextFrame" src="/output?mode=preview" title="Next slide preview"></iframe></div></div>
-    </div>
     <div id="showBtns" hidden>
       <span id="showInfo"></span>
       <button id="bSlideshow" type="button">Pause slideshow</button>
@@ -243,6 +240,7 @@
       <button id="toggleShow" class="blanked" type="button" aria-pressed="false" aria-label="Show on the projector" title="Blanked. Click to show on the projector (B)">
         <svg class="eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12z"/><circle cx="12" cy="12" r="3"/></svg>
         <svg class="eyeoff" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5c2 0 3.8.6 5.3 1.5M22.5 12S18.5 19 12 19c-2 0-3.8-.6-5.3-1.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/></svg>
+        <span id="showLbl">Show</span>
       </button>
     </div>
   </section>
@@ -252,7 +250,7 @@
 
 <script>
 const $ = s => document.querySelector(s);
-let state = null, itemsHash = '', slidesKey = '', quitting = false, lastNextMsg = null;
+let state = null, itemsHash = '', slidesKey = '', quitting = false;
 
 // ── helpers ─────────────────────────────────────────────────────────────────
 let toastTimer;
@@ -452,9 +450,29 @@ function nextTarget(s) {
   return { item: i, slide: n };
 }
 
-function typeLabel(it) {
-  if (it.type === 'mediagroup') return it.slideshow ? 'slideshow' : 'images';
-  return it.type;
+// One small picture per kind of item, in place of the word.
+const ICONS = {
+  song: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  prayer: '<path d="M12 21c-3-2-5-5-5-9 0-3 2-6 5-8 3 2 5 5 5 8 0 4-2 7-5 9z"/><path d="M12 4v17"/>',
+  bible: '<path d="M2 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H2z"/><path d="M22 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8z"/>',
+  image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>',
+  video: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 9l5 3-5 3z"/>',
+  group: '<rect x="7" y="7" width="14" height="14" rx="2"/><path d="M3 17V5a2 2 0 0 1 2-2h12"/>',
+  sermon: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/>',
+  other: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+};
+function typeIcon(it) {
+  let key = it.type === 'reading' ? 'bible' : it.type === 'mediagroup' ? 'group' : it.type;
+  if (it.type === 'media') {
+    const m = it.slides && it.slides[0] && it.slides[0].media;
+    key = m && m.type === 'video' ? 'video' : 'image';
+  }
+  const svg = ICONS[key] || ICONS.other;
+  const label = { bible: 'Bible text', reading: 'Bible reading', media: 'Image or video', mediagroup: it.slideshow ? 'Slideshow' : 'Images' }[it.type] || it.type;
+  const span = document.createElement('span');
+  span.className = 'meta'; span.title = label; span.setAttribute('role', 'img'); span.setAttribute('aria-label', label);
+  span.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + svg + '</svg>';   // fixed strings above, never user text
+  return span;
 }
 
 function slideSummary(sl) {
@@ -470,7 +488,7 @@ function buildItems(b) {
   b.items.forEach((it, i) => {
     const btn = document.createElement('button'); btn.className = 'itemrow'; btn.type = 'button'; btn.dataset.i = i;
     const ttl = document.createElement('span'); ttl.className = 'ttl'; ttl.textContent = it.title;
-    const meta = document.createElement('span'); meta.className = 'meta'; meta.textContent = typeLabel(it);
+    const meta = typeIcon(it);
     btn.append(ttl, meta);
     // Choosing an item shows its first slide (the output stays blank if it is blanked).
     btn.addEventListener('click', () => act('goto', i, 0));
@@ -503,12 +521,6 @@ function buildSlides(b, i) {
   });
 }
 
-function sendNextPreview(nt) {
-  lastNextMsg = { type: 'preview', item: nt ? nt.item : -1, slide: nt ? nt.slide : -1 };
-  const w = $('#nextFrame').contentWindow;
-  if (w) w.postMessage(lastNextMsg, location.origin);
-}
-$('#nextFrame').addEventListener('load', () => { if (lastNextMsg) $('#nextFrame').contentWindow.postMessage(lastNextMsg, location.origin); });
 
 function render(s) {
   state = s;
@@ -519,7 +531,9 @@ function render(s) {
   tb.classList.toggle('showing', showing);
   tb.classList.toggle('blanked', !showing);
   tb.setAttribute('aria-pressed', showing ? 'true' : 'false');
-  tb.title = showing ? 'Showing on the projector. Click to blank (B)' : 'Blanked. Click to show on the projector (B)';
+  tb.title = showing ? 'Click to blank the projector (B)' : 'Click to show on the projector (B)';
+  tb.setAttribute('aria-label', showing ? 'Blank the projector' : 'Show on the projector');
+  $('#showLbl').textContent = showing ? 'Blank' : 'Show';
 
   renderSync(s);
   const b = s.bundle;
@@ -549,11 +563,6 @@ function render(s) {
     el.classList.toggle('next', !!nt && nt.item === s.item && n === nt.slide);
     if (n === s.slide) el.scrollIntoView({ block: 'nearest' });
   });
-
-  // previews
-  const nxSlide = nt && b.items[nt.item].slides[nt.slide];
-  $('#nextLabel').textContent = nxSlide ? `Next · ${nxSlide.label}` : 'Next · end of service';
-  sendNextPreview(nt);
 
   // video and slideshow controls
   const item = b.items[s.item];
@@ -600,7 +609,7 @@ async function loadScreens() {
 
 function refreshProj() {
   fetch('/api/projector').then(r => r.json()).then(j => {
-    $('#projStatus').textContent = j.ok === false ? '' : (j.running ? 'Projector window is open' : 'Projector window is closed. The eye button opens it.');
+    $('#projStatus').textContent = j.ok === false ? '' : (j.running ? 'Projector window is open' : 'Projector window is closed. The Show button opens it.');
     $('#closeProj').disabled = !j.running;
   }).catch(() => {});
 }

@@ -24,6 +24,9 @@ use UnitEnum;
 
 class MediaFileResource extends Resource
 {
+    /** Biggest file the form accepts, in KB (2 GB). The server must allow it too: see config/livewire.php and php.ini. */
+    public const MAX_UPLOAD_KB = 2097152;
+
     protected static ?string $model = MediaFile::class;
 
     protected static ?int $navigationSort = 5;
@@ -55,7 +58,7 @@ class MediaFileResource extends Resource
                 ->disk('local')
                 ->directory('presentation-media')
                 ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm'])
-                ->maxSize(512000)   // KB; the server's PHP and Livewire limits may be lower
+                ->maxSize(static::MAX_UPLOAD_KB)
                 ->helperText('Images: JPG, PNG, WebP, GIF. Video: MP4 (H.264) or WebM. Keep files as small as you can.')
                 ->required(),
             Toggle::make('loop')

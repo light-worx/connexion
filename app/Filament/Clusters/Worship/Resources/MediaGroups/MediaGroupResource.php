@@ -4,6 +4,7 @@ namespace App\Filament\Clusters\Worship\Resources\MediaGroups;
 
 use App\Filament\Clusters\Worship\Resources\MediaGroups\Pages\ManageMediaGroups;
 use App\Filament\Clusters\Worship\WorshipCluster;
+use App\Filament\Clusters\Worship\Resources\MediaFiles\MediaFileResource;
 use App\Models\MediaFile;
 use App\Models\MediaGroup;
 use BackedEnum;
@@ -98,7 +99,7 @@ class MediaGroupResource extends Resource
                 ->disk('local')
                 ->directory('presentation-media')
                 ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm'])
-                ->maxSize(512000)
+                ->maxSize(MediaFileResource::MAX_UPLOAD_KB)
                 ->helperText('Image, or a video clip (MP4 H.264 or WebM).')
                 ->required(),
             Toggle::make('loop')
