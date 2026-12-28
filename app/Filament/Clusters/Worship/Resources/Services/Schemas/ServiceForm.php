@@ -12,6 +12,7 @@ use App\Models\Prayer;
 use App\Models\Service;
 use App\Models\Setitem;
 use App\Models\Song;
+use App\Models\Tag;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DatePicker;
@@ -44,14 +45,13 @@ class ServiceForm
     private static function itemTypes(): array
     {
         return [
-            'song'       => 'Song',
-            'prayer'     => 'Prayer',
-            'reading'    => 'Bible reading',
-            'bible'      => 'Bible text',
-            'media'      => 'Single image or video',
-            'mediagroup' => 'Media group (images and videos)',
-            'sermon'     => 'Sermon',
-            'other'      => 'Other',
+            'song' => 'Song',
+            'prayer' => 'Prayer',
+            'bible' => 'Bible text',
+            'media' => 'Single image or video',
+            'mediagroup' => 'Slideshow',
+            'sermon' => 'Sermon',
+            'other' => 'Other',
         ];
     }
 
@@ -59,17 +59,18 @@ class ServiceForm
     private static function contentOptions(?string $type): array
     {
         return match ($type) {
-            'song'   => Song::orderBy('title')->pluck('title', 'id')->toArray(),
+            'song' => Song::orderBy('title')->pluck('title', 'id')->toArray(),
             'prayer' => Prayer::orderBy('title')->pluck('title', 'id')->toArray(),
-            'media'  => MediaFile::orderBy('title')->pluck('title', 'id')->toArray(),
-            'bible'  => BibleVersion::orderBy('abbreviation')->pluck('abbreviation', 'id')->toArray(),
-            default  => [],
+            'media' => MediaFile::orderBy('title')->pluck('title', 'id')->toArray(),
+            'bible' => BibleVersion::orderBy('abbreviation')->pluck('abbreviation', 'id')->toArray(),
+            default => [],
         };
     }
 
     public static function configure(Schema $schema): Schema
     {
-        $isCreate = $schema->getOperation() === "create";
+        $isCreate = $schema->getOperation() === 'create';
+
         return $schema
             ->components([
                 Tabs::make('Add New Service')->columnSpanFull()->tabs([
@@ -79,49 +80,49 @@ class ServiceForm
                             ->displayFormat('Y-m-d')
                             ->format('Y-m-d')
                             ->label('Service date')
-                            ->default(date('Y-m-d',strtotime('Sunday')))
+                            ->default(date('Y-m-d', strtotime('Sunday')))
                             ->live(onBlur: true)
                             ->required(),
                         Select::make('servicetime')
                             ->required()
                             ->label('Service time')
                             ->options(function (Get $get) use ($isCreate) {
-                                $sd=substr($get('servicedate'),0,10);
+                                $sd = substr($get('servicedate'), 0, 10);
                                 $servicetimes = setting('services');
-                                if ($get('add_extra_service_times')){
-                                    $servicetimes=array_merge($servicetimes, setting('custom_service_times'));
+                                if ($get('add_extra_service_times')) {
+                                    $servicetimes = array_merge($servicetimes, setting('custom_service_times'));
                                 }
-                                if ($isCreate){
-                                    $services = Service::where('servicedate',$sd)->get();
+                                if ($isCreate) {
+                                    $services = Service::where('servicedate', $sd)->get();
                                     foreach ($services as $service) {
                                         if (($key = array_search($service->servicetime, $servicetimes)) !== false) {
                                             unset($servicetimes[$key]);
                                         }
                                     }
                                 }
-                                $sarray=array();
-                                foreach ($servicetimes as $st){
-                                    $sarray[$st]=$st;
+                                $sarray = [];
+                                foreach ($servicetimes as $st) {
+                                    $sarray[$st] = $st;
                                 }
                                 asort($sarray);
                                 return $sarray;
                             })
                             ->live()
-                            ->afterStateUpdated(function (Set $set, Get $get, $state){
-                                $url="https://methodist.church.net.za/preacher/" . setting('services.society_id') . "/" . $state . "/" . substr($get('servicedate'),0,10);
-                                $response=Http::get($url);
-                                $fullname=$response->body();
-                                $preacher=Person::where(DB::raw('concat(firstname," ",surname)') , '=' , $fullname)->first();
-                                if ($preacher){
-                                    $set('person_id',$preacher->id);  
+                            ->afterStateUpdated(function (Set $set, Get $get, $state) {
+                                $url = 'https://methodist.church.net.za/preacher/'.setting('services.society_id').'/'.$state.'/'.substr($get('servicedate'), 0, 10);
+                                $response = Http::get($url);
+                                $fullname = $response->body();
+                                $preacher = Person::where(DB::raw('concat(firstname," ",surname)'), '=', $fullname)->first();
+                                if ($preacher) {
+                                    $set('person_id', $preacher->id);
                                 }
                             })
                             ->placeholder(''),
                         TextInput::make('reading')
                             ->default(function (Get $get) {
-                                $sd=substr($get('servicedate'),0,10);
-                                $service = Service::where('servicedate',$sd)->first();
-                                if ($service){
+                                $sd = substr($get('servicedate'), 0, 10);
+                                $service = Service::where('servicedate', $sd)->first();
+                                if ($service) {
                                     return $service->reading;
                                 }
                             })
@@ -131,8 +132,8 @@ class ServiceForm
                             ->placeholder('')
                             ->relationship(name: 'series', titleAttribute: 'series')
                             ->default(function (Get $get) {
-                                $sd=substr($get('servicedate'),0,10);
-                                $service = Service::where('servicedate',$sd)->first();
+                                $sd = substr($get('servicedate'), 0, 10);
+                                $service = Service::where('servicedate', $sd)->first();
                                 if ($service) {
                                     return $service->series_id;
                                 }
@@ -140,10 +141,10 @@ class ServiceForm
                         Checkbox::make('add_extra_service_times')->label('Use non-standard service time')
                             ->live()
                             ->afterStateHydrated(function ($component, $record) {
-                                if (is_null($record)){
+                                if (is_null($record)) {
                                     $component->state(false);
                                 } else {
-                                    if (in_array($record->servicetime,setting('services'))){
+                                    if (in_array($record->servicetime, setting('services'))) {
                                         $component->state(false);
                                     } else {
                                         $component->state(true);
@@ -167,11 +168,10 @@ class ServiceForm
                                         ->live()
                                         ->afterStateUpdated(function ($state, Set $set, $record) {
                                             // A different type means a different kind of content: start afresh.
-                                            $set('content_id', null);
+                                            $set('content_id', $state === 'bible'
+                                                ? BibleVersion::where('is_default', true)->value('id')
+                                                : null);
                                             $set('subtitle', null);
-                                            if ($state === 'reading') {
-                                                $set('subtitle', $record->reading);
-                                            }
                                             if ($state === 'sermon') {
                                                 $set('subtitle', 'Michael Bishop');
                                             }
@@ -205,30 +205,28 @@ class ServiceForm
                                         ->visible(fn (Get $get) => in_array($get('content_type'), ['other', 'bible']))
                                         ->default(''),
                                     Hidden::make('service_id')->default(fn ($record) => $record->id),
-                                    TextInput::make('subtitle')->label('Optional note')
+                                    TextInput::make('subtitle')->label('Optional note'),
                                 ])
                                 ->action(function (array $data, $livewire) {
                                     // Create new Setitem
-                                    if (isset($data['title'])){
+                                    if (isset($data['title'])) {
                                         $title = $data['title'];
-                                    } elseif ($data['content_type'] == "reading"){
-                                        $title = "Bible reading";
-                                    } elseif ($data['content_type'] == "sermon"){
-                                        $title = "Sermon";
+                                    } elseif ($data['content_type'] == 'sermon') {
+                                        $title = 'Sermon';
                                     } else {
-                                        $title= null;
+                                        $title = null;
                                     }
                                     $setitem = Setitem::create([
-                                        'service_id'   => $data['service_id'],
+                                        'service_id' => $data['service_id'],
                                         'content_type' => $data['content_type'],
                                         'title' => $title,
-                                        'content_id'   => $data['content_id'] ?? null,
-                                        'subtitle'     => $data['subtitle'] ?? null,
-                                        'sort_order'   => Setitem::where('service_id', $data['service_id'])->count(),
+                                        'content_id' => $data['content_id'] ?? null,
+                                        'subtitle' => $data['subtitle'] ?? null,
+                                        'sort_order' => Setitem::where('service_id', $data['service_id'])->count(),
                                     ]);
                                     $livewire->refreshFormData(['setitems']);
-                                })
-                        ]),                       
+                                }),
+                        ]),
                         Repeater::make('setitems')
                             ->relationship('setitems')
                             ->hiddenLabel(true)
@@ -243,12 +241,11 @@ class ServiceForm
                             ])
                             ->schema([
                                 TextEntry::make('title')
-                                    ->icon(function ($record){
+                                    ->icon(function ($record) {
                                         if ($record) {
                                             switch ($record->content_type) {
                                                 case 'song':
                                                     return 'heroicon-o-musical-note';
-                                                case 'reading':
                                                 case 'bible':
                                                     return 'heroicon-o-book-open';
                                                 case 'prayer':
@@ -277,7 +274,7 @@ class ServiceForm
                                                     return $file ? $file->title : 'Unknown media';
                                                 case 'mediagroup':
                                                     $group = MediaGroup::withCount('items')->find($record->content_id);
-                                                    return $group ? $group->title . ' (' . $group->items_count . ')' : 'Unknown group';
+                                                    return $group ? $group->title.' ('.$group->items_count.')' : 'Unknown group';
                                                 default:
                                                     return $record->title;
                                             }
@@ -286,10 +283,10 @@ class ServiceForm
                                     })
                                     ->hiddenLabel(),
                                 TextEntry::make('subtitle')->hiddenLabel(),
-                                Hidden::make('id')
+                                Hidden::make('id'),
                             ])
                             ->deleteAction(
-                                fn(Action $action) => $action
+                                fn (Action $action) => $action
                                     ->after(function (array $arguments) {
                                         $id = str_replace('record-', '', $arguments['item']);
                                         Setitem::find($id)?->delete();
@@ -302,11 +299,15 @@ class ServiceForm
                                     ->visible(function (array $arguments, Repeater $component) {
                                         $itemData = $component->getRawItemState($arguments['item']);
                                         $type = $itemData['content_type'] ?? null;
-                                        if (!$type || empty($itemData['content_id'])) return false;
+                                        if (! $type || empty($itemData['content_id'])) {
+                                            return false;
+                                        }
+
                                         return in_array($type, ['song', 'prayer', 'media', 'mediagroup']);
                                     })
                                     ->url(function (array $arguments, Repeater $component) {
                                         $itemData = $component->getRawItemState($arguments['item']);
+
                                         return match ($itemData['content_type']) {
                                             'song' => route('filament.admin.worship.resources.songs.edit', ['record' => $itemData['content_id']]),
                                             'prayer' => route('filament.admin.worship.resources.prayers.edit', ['record' => $itemData['content_id']]),
@@ -323,7 +324,10 @@ class ServiceForm
                                     ->fillForm(function (array $arguments, Repeater $component) {
                                         $row = $component->getRawItemState($arguments['item']);
                                         $setitem = Setitem::find($row['id']);
-                                        if (!$setitem) return [];
+                                        if (! $setitem) {
+                                            return [];
+                                        }
+
                                         return [
                                             'id' => $setitem->id,
                                             'content_type' => $setitem->content_type,
@@ -337,7 +341,7 @@ class ServiceForm
                                             ->label('Type')
                                             ->options(self::itemTypes())
                                             ->live()
-                                            ->afterStateUpdated(fn(Set $set) => $set('content_id', null)),
+                                            ->afterStateUpdated(fn (Set $set) => $set('content_id', null)),
 
                                         Select::make('content_id')
                                             ->label('Select content')
@@ -345,9 +349,9 @@ class ServiceForm
                                             ->live()
                                             ->options(fn (Get $get) => self::contentOptions($get('content_type')))
                                             ->visible(fn (Get $get) => in_array($get('content_type'), ['song', 'prayer', 'media', 'bible']))
-                                            ->afterStateUpdated(function($state, Get $get, Set $set) {
-                                                if ($get('content_type') == "song" && $state){
-                                                    $song=Song::find($state);
+                                            ->afterStateUpdated(function ($state, Get $get, Set $set) {
+                                                if ($get('content_type') == 'song' && $state) {
+                                                    $song = Song::find($state);
                                                     $set('subtitle', $song->firstline ?? '');
                                                 }
                                             }),
@@ -370,7 +374,6 @@ class ServiceForm
                                         // Songs, prayers, media and groups take their title from the content itself.
                                         $update['title'] = match ($type) {
                                             'other', 'bible' => $data['title'] ?? null,
-                                            'reading' => 'Bible reading',
                                             'sermon' => 'Sermon',
                                             default => null,
                                         };
@@ -378,9 +381,9 @@ class ServiceForm
 
                                         // Update repeater state so UI refreshes
                                         $set('subtitle', $data['subtitle'] ?? null);
-                                    })
+                                    }),
 
-                            ])
+                            ]),
                     ]),
                     Tab::make('Sermon')->columns(2)->schema([
                         Select::make('person_id')
@@ -415,46 +418,47 @@ class ServiceForm
                         TextInput::make('video')
                             ->suffixAction(MediaAction::make('showVideo')
                                 ->icon('heroicon-m-video-camera')
-                                ->media(function (Get $get){
-                                    return "https://youtube.com/watch?v=" . $get('video');
+                                ->media(function (Get $get) {
+                                    return 'https://youtube.com/watch?v='.$get('video');
                                 })
-                        ),
+                            ),
                         TextInput::make('audio')
                             ->suffixAction(MediaAction::make('playAudio')
-                                ->icon('heroicon-m-musical-note')
-                                ->media(fn (Get $get) => $get('audio'))
-                        ),
+                                    ->icon('heroicon-m-musical-note')
+                                    ->media(fn (Get $get) => $get('audio'))
+                            ),
                         Select::make('tags')
                             ->multiple()
-                            ->options(fn () => \App\Models\Tag::where('type', 'service')->pluck('name', 'id'))
+                            ->options(fn () => Tag::where('type', 'service')->pluck('name', 'id'))
                             ->preload()
                             ->searchable()
                             ->createOptionForm([
-                                Grid::make()
-                                    ->columns(2)
-                                    ->schema([
-                                        TextInput::make('name')
-                                            ->live(onBlur: true)
-                                            ->afterStateUpdated(fn (Set $set, ?string $state) => $set('slug', Str::slug($state)))
-                                            ->required(),
-                                        TextInput::make('type')
-                                            ->default('service')
-                                            ->readonly()
-                                            ->required(),
-                                        TextInput::make('slug')
-                                            ->required(),
-                                    ])
-                            ])
+                                    Grid::make()
+                                        ->columns(2)
+                                        ->schema([
+                                            TextInput::make('name')
+                                                ->live(onBlur: true)
+                                                ->afterStateUpdated(fn (Set $set, ?string $state) => $set('slug', Str::slug($state)))
+                                                ->required(),
+                                            TextInput::make('type')
+                                                ->default('service')
+                                                ->readonly()
+                                                ->required(),
+                                            TextInput::make('slug')
+                                                ->required(),
+                                        ]),
+                                ])
                             ->createOptionUsing(function (array $data): int {
-                                $tag = \App\Models\Tag::create($data);
+                                $tag = Tag::create($data);
+
                                 return $tag->id;
                             })
                             ->saveRelationshipsUsing(function ($component, $state, $record) {
                                 $record->tags()->sync($state ?? []);
                             })
-                            ->dehydrated(false)
-                    ])
-                ])
+                            ->dehydrated(false),
+                    ]),
+                ]),
             ]);
     }
 }

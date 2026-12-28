@@ -135,6 +135,35 @@ class SlideBuilder
         ];
     }
 
+    // ── Editor previews ──────────────────────────────────────────────────
+
+    public function previewSong(?string $title, ?string $lyrics, ?string $verseorder): array
+    {
+        $song = (new Song)->forceFill([
+            'title'      => (string) $title,
+            'lyrics'     => (string) $lyrics,
+            'verseorder' => (string) $verseorder,
+        ]);
+
+        $sections = array_map('strval', array_keys($this->songSections((string) $lyrics)));
+        $order = preg_split('/\s+/', trim((string) $verseorder), -1, PREG_SPLIT_NO_EMPTY);
+
+        return [
+            'slides'  => $this->songSlides($song),
+            'unknown' => array_values(array_unique(array_diff($order, $sections))),
+            'unused'  => array_intersect($order, $sections)
+                ? array_values(array_diff($sections, $order))
+                : [],
+        ];
+    }
+
+    public function previewPrayer(?string $title, ?string $html): array
+    {
+        $prayer = (new Prayer)->forceFill(['title' => (string) $title, 'words' => (string) $html]);
+
+        return ['slides' => $this->prayerSlides($prayer)];
+    }
+
     // ── Media ────────────────────────────────────────────────────────────
 
     protected function mediaSlides(MediaFile $file): array
@@ -204,14 +233,20 @@ class SlideBuilder
         $slides = [];
         foreach ($order as $key) {
             foreach ($this->chunkSection($sections[$key]) as $lines) {
-                $slides[] = ['kind' => 'text', 'flow' => 'lines', 'label' => $this->label($key), 'lines' => $lines];
+                $slides[] = [
+                    'kind'   => 'text',
+                    'flow'   => 'lines',
+                    'label'  => $this->label($key),
+                    'lines'  => array_map(fn ($line) => $this->stripChords($line), $lines),
+                    'chords' => $lines, // same lines with [chords] left in, for the musicians' screen
+                ];
             }
         }
 
         return $slides ?: [['kind' => 'title', 'label' => $song->title, 'lines' => [$song->title]]];
     }
 
-    /** Parses "{V1}" section markers; strips "[G]" chords. */
+    /** Parses "{V1}" section markers. Chords are kept; see stripChords(). */
     protected function songSections(string $lyrics): array
     {
         $sections = [];
@@ -228,10 +263,15 @@ class SlideBuilder
             }
             $key ??= 'V1';
             $sections[$key] ??= [];
-            $sections[$key][] = trim(preg_replace('/\[[^\]]*\]/', '', $line));
+            $sections[$key][] = trim($line);
         }
 
         return $sections;
+    }
+
+    protected function stripChords(string $line): string
+    {
+        return trim(preg_replace('/\[[^\]]*\]/', '', $line));
     }
 
     /**
@@ -252,11 +292,11 @@ class SlideBuilder
                         $groups[] = [];                      // the slide break
                     }
                     $part = trim($part);
-                    if ($part !== '') {
+                    if ($this->stripChords($part) !== '') {
                         $groups[array_key_last($groups)][] = $part;
                     }
                 }
-            } elseif ($line === '') {
+            } elseif ($this->stripChords($line) === '') {
                 $groups[] = [];
             } else {
                 $groups[array_key_last($groups)][] = $line;
@@ -288,7 +328,7 @@ class SlideBuilder
     protected function label(string $key): string
     {
         $names = ['V' => 'Verse', 'C' => 'Chorus', 'P' => 'Pre-chorus', 'B' => 'Bridge', 'T' => 'Tag'];
-        $type  = $names[strtoupper($key[0])] ?? null;
+        $type  = $names[strtoupper($key[0] ?? '')] ?? null;
 
         return $type ? trim($type . ' ' . substr($key, 1)) : $key;
     }

@@ -2,27 +2,29 @@
 
 namespace App\Filament\Clusters\Worship\Resources\Songs\Schemas;
 
+use App\Models\Service;
+use App\Models\Setitem;
+use App\Models\Song;
+use App\Presentation\SlideBuilder;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Grid;
-use Illuminate\Support\Str;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Hugomyb\FilamentMediaAction\Actions\MediaAction;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
+use Illuminate\Support\Str;
 use Joaopaulolndev\FilamentPdfViewer\Forms\Components\PdfViewerField;
-use App\Models\Service;
-use App\Models\Setitem;
-use App\Models\Song;
-use Illuminate\Database\Eloquent\Builder;
 
 class SongForm
 {
@@ -46,13 +48,13 @@ class SongForm
                                 'hymn' => 'Hymn',
                             ])
                             ->default('contemporary')
-                            ->required(),    
+                            ->required(),
                         TextInput::make('firstline')
                             ->required()
                             ->label('First line')
                             ->maxLength(255),
                         Select::make('tags')
-                            ->relationship('tags','name',modifyQueryUsing: fn (Builder $query) => $query->where('type','song'))
+                            ->relationship('tags', 'name', modifyQueryUsing: fn (Builder $query) => $query->where('type', 'song'))
                             ->multiple()
                             ->preload()
                             ->createOptionForm([
@@ -69,13 +71,13 @@ class SongForm
                                             ->required(),
                                         TextInput::make('slug')
                                             ->required(),
-                                    ])
+                                    ]),
                             ]),
                         TextEntry::make('Services')
                             ->key('servicePlaceholder')
-                            ->label(function (Song $record = null): string {
-                                if ($record){
-                                    return 'Last used: ' . $record->lastused;
+                            ->label(function (?Song $record = null): string {
+                                if ($record) {
+                                    return 'Last used: '.$record->lastused;
                                 } else {
                                     return 'Last used: ';
                                 }
@@ -106,162 +108,163 @@ class SongForm
                                 'F' => 'F',
                                 'F#/Gb' => 'F#/Gb',
                                 'G' => 'G',
-                                'G#/Ab' => 'G#/Ab'
+                                'G#/Ab' => 'G#/Ab',
                             ]),
                         TextInput::make('verseorder')
                             ->maxLength(191)
-                            ->label('Verse order'),
+                            ->label('Verse order')
+                            ->live(onBlur: true),
                         TextInput::make('tune')
                             ->maxLength(191),
                         TextInput::make('bible')->label('Bible reference')
                             ->maxLength(191),
-                        Textarea::make('lyrics')
-                            ->label('Lyrics ({} for sections, [] for chords, || for a new slide)')
-                            ->required()
-                            ->rows(20)
-                            ->columnSpanFull(),
-                        TextEntry::make('openlp')
-                            ->state(function (Get $get){
-                                    $lyrics=$get('lyrics');
-                                    $lyrics=preg_replace('/\[[^\]]*\]/', '', $lyrics);
-                                    $lyrics=str_replace('||','',$lyrics);
-                                    $lyrics=str_replace('{V','---[Verse:',$lyrics);
-                                    $lyrics=str_replace('{C','---[Chorus:',$lyrics);
-                                    $lyrics=str_replace('{P','---[Pre-Chorus:',$lyrics);
-                                    $lyrics=str_replace('{B','---[Bridge:',$lyrics);
-                                    $lyrics=str_replace('{T','---[Tag:',$lyrics);
-                                    $lyrics=str_replace('}',']---',$lyrics);
-                                    $lyrics=nl2br($lyrics);
-                                    return new HtmlString($lyrics);
-                                }
-                            )
-                            ->columnSpanFull(),
+                        Grid::make(['default' => 1, 'xl' => 2])
+                            ->columnSpanFull()
+                            ->schema([
+                                Textarea::make('lyrics')
+                                    ->label('Lyrics ({} for sections, [] for chords, || for a new slide)')
+                                    ->required()
+                                    ->rows(28)
+                                    ->live(debounce: 600),
+                                View::make('filament.songs.slide-preview')
+                                    ->viewData(fn (Get $get): array => app(SlideBuilder::class)->previewSong(
+                                        $get('title'),
+                                        $get('lyrics'),
+                                        $get('verseorder'),
+                                    )),
+                            ]),
                     ]),
-                    Tab::make('Media')->schema([     
+                    Tab::make('Media')->schema([
                         TextInput::make('audio')
                             ->suffixAction(MediaAction::make('playAudio')
                                 ->icon('heroicon-m-musical-note')
                                 ->media(fn (Get $get) => $get('audio'))
-                        ),
+                            ),
                         TextInput::make('video')
                             ->suffixAction(MediaAction::make('showVideo')
-                                ->icon('heroicon-m-video-camera')
-                                ->media(function (Get $get){
-                                    return "https://youtube.com/watch?v=" . $get('video');
-                                })
-                        ),
+                                    ->icon('heroicon-m-video-camera')
+                                    ->media(function (Get $get) {
+                                        return 'https://youtube.com/watch?v='.$get('video');
+                                    })
+                            ),
                         FileUpload::make('music')
                             ->hiddenOn('create')
-                            ->label(function (Song $record){
-                                if ($record->music<>""){
-                                    $url=Storage::disk('google')->url($record->music);
+                            ->label(function (Song $record) {
+                                if ($record->music != '') {
+                                    /*$url=Storage::disk('google')->url($record->music);
                                     $url=str_replace('uc?id=','file/d/',$url);
-                                    $url=str_replace('&export=media','/view',$url);    
-                                    return new HtmlString("<a target='_blank' href='" . $url . "'>Click here to open music</a>");
+                                    $url=str_replace('&export=media','/view',$url);
+                                    return new HtmlString("<a target='_blank' href='" . $url . "'>Click here to open music</a>");*/
+                                    return 'Music';
                                 } else {
-                                    return "Music";
+                                    return 'Music';
                                 }
+
                                 return $url;
                             })
                             ->directory('songs')
-                            ->downloadable()
-                            ->disk('google'),
+                            ->downloadable(),
+                        // ->disk('google'),
                     ]),
                     Tab::make('History')->schema([
                         TextEntry::make('history')->hiddenLabel('true')
-                        ->state(function (Song $record) {
-                            if ($record){
-                                $allplays=Service::query()
-                                    ->whereDate('servicedate', '<', now())
-                                    ->whereHas('setitems', function ($q) use ($record) {
-                                        $q->where('content_type', 'song')
-                                        ->where('content_id', $record->id);
-                                    })
-                                    ->latest('servicedate')
-                                    ->first();
-                                $history=array();
-                                if ($allplays){
-                                    foreach ($allplays as $play){
-                                        $history[$allplays->servicetime][]=date('Y-m-d',strtotime($allplays->servicedate));
-                                    }
-                                    ksort($history);
-                                }
-                                $period=date('Y-m-d',strtotime('4 months ago'));
-                                $histarray=array();
-                                foreach ($history as $stime=>$hist){
-                                    asort($hist);
-                                    $histarray[$stime]['latest']=$hist[0];
-                                    $histarray[$stime]['recent']=0;
-                                    $histarray[$stime]['total']=0;
-                                    foreach ($hist as $hh){
-                                        if ($hh>$period){
-                                            $histarray[$stime]['recent']++;
+                            ->state(function (Song $record) {
+                                if ($record) {
+                                    $allplays = Service::query()
+                                        ->whereDate('servicedate', '<', now())
+                                        ->whereHas('setitems', function ($q) use ($record) {
+                                            $q->where('content_type', 'song')
+                                                ->where('content_id', $record->id);
+                                        })
+                                        ->latest('servicedate')
+                                        ->first();
+                                    $history = [];
+                                    if ($allplays) {
+                                        foreach ($allplays as $play) {
+                                            $history[$allplays->servicetime][] = date('Y-m-d', strtotime($allplays->servicedate));
                                         }
-                                        $histarray[$stime]['total']++;
+                                        ksort($history);
                                     }
-                                }
-                                $historytext="";
-                                foreach ($histarray as $service=>$val){
-                                    $historytext.="<b>" . $service . "</b>: Sung ";
-                                    if ($val['total']==1) {
-                                        $historytext.= "once in total on " . $val['latest'];
-                                    } else {
-                                        $historytext.= $val['total'] . " times in total (";
-                                        if ($val['recent'] ==1 ){
-                                            $historytext.= "once in the last four months, on " . $val['latest'] . ")<br>";
-                                        } elseif ($val['recent'] > 1) {
-                                            $historytext.= $val['recent'] . " times in the last four months) and most recently on " . $val['latest'] . "<br>";
-                                        }  elseif ($val['recent'] == 1) {
-                                            $historytext.= $val['recent'] . " time in the last four months) and most recently on " . $val['latest'] . "<br>";
+                                    $period = date('Y-m-d', strtotime('4 months ago'));
+                                    $histarray = [];
+                                    foreach ($history as $stime => $hist) {
+                                        asort($hist);
+                                        $histarray[$stime]['latest'] = $hist[0];
+                                        $histarray[$stime]['recent'] = 0;
+                                        $histarray[$stime]['total'] = 0;
+                                        foreach ($hist as $hh) {
+                                            if ($hh > $period) {
+                                                $histarray[$stime]['recent']++;
+                                            }
+                                            $histarray[$stime]['total']++;
+                                        }
+                                    }
+                                    $historytext = '';
+                                    foreach ($histarray as $service => $val) {
+                                        $historytext .= '<b>'.$service.'</b>: Sung ';
+                                        if ($val['total'] == 1) {
+                                            $historytext .= 'once in total on '.$val['latest'];
                                         } else {
-                                            $historytext= substr($historytext,0,-1) . "and most recently on " . $val['latest'] . "<br>";
+                                            $historytext .= $val['total'].' times in total (';
+                                            if ($val['recent'] == 1) {
+                                                $historytext .= 'once in the last four months, on '.$val['latest'].')<br>';
+                                            } elseif ($val['recent'] > 1) {
+                                                $historytext .= $val['recent'].' times in the last four months) and most recently on '.$val['latest'].'<br>';
+                                            } elseif ($val['recent'] == 1) {
+                                                $historytext .= $val['recent'].' time in the last four months) and most recently on '.$val['latest'].'<br>';
+                                            } else {
+                                                $historytext = substr($historytext, 0, -1).'and most recently on '.$val['latest'].'<br>';
+                                            }
                                         }
                                     }
-                                }
-                                if (!$historytext){
-                                    return "No history record";
+                                    if (! $historytext) {
+                                        return 'No history record';
+                                    } else {
+                                        return new HtmlString($historytext);
+                                    }
                                 } else {
-                                    return new HtmlString($historytext);
+                                    return 'No history record';
                                 }
-                            } else {
-                                return "No history record";
-                            }
-                        })
+                            }),
                     ]),
                 ]),
             ]);
     }
 
-    public static function getServices (){
-        $serviceActions=[];
+    public static function getServices()
+    {
+        $serviceActions = [];
         $songid = request()->route()->parameter('record');
-        $services=Service::with('setitems')->where('servicedate','>=',date('Y-m-d'))->get();
-        foreach ($services as $service){
-            $serviceActions[]=Action::make('Add' . $service->servicedate . $service->servicetime)
-            ->label($service->servicedate . ' (' . $service->servicetime . ')')->button()
-            ->action(function ($record) use ($service) {
-                self::addToService($service->id,$record->id,count($service->setitems));
-                return redirect()->route('filament.admin.worship.resources.songs.edit', ['record' => $record->id]);
-            })
-            ->icon('heroicon-o-plus')
-            ->hidden(function () use ($service,$songid){
-                $check=false; // Setitem::where('service_id',$service->id)->where('setitemable_id',$songid)->where('setitemable_type','song')->first();
-                if (!$check){
-                    return false;
-                } else {
-                    return true;
-                }
-            });
+        $services = Service::with('setitems')->where('servicedate', '>=', date('Y-m-d'))->get();
+        foreach ($services as $service) {
+            $serviceActions[] = Action::make('Add'.$service->servicedate.$service->servicetime)
+                ->label($service->servicedate.' ('.$service->servicetime.')')->button()
+                ->action(function ($record) use ($service) {
+                    self::addToService($service->id, $record->id, count($service->setitems));
+
+                    return redirect()->route('filament.admin.worship.resources.songs.edit', ['record' => $record->id]);
+                })
+                ->icon('heroicon-o-plus')
+                ->hidden(function () {
+                    $check = false; // Setitem::where('service_id',$service->id)->where('setitemable_id',$songid)->where('setitemable_type','song')->first();
+                    if (! $check) {
+                        return false;
+                    } else {
+                        return true;
+                    }
+                });
         }
+
         return $serviceActions;
     }
 
-    public static function addToService($service,$song,$order){
+    public static function addToService($service, $song, $order)
+    {
         Setitem::create([
-            'service_id'=>$service,
-            'setitemable_type'=>'song',
-            'setitemable_id'=>$song,
-            'sortorder'=>$order
+            'service_id' => $service,
+            'setitemable_type' => 'song',
+            'setitemable_id' => $song,
+            'sortorder' => $order,
         ]);
     }
 }
