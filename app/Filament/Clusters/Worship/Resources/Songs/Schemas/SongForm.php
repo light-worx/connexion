@@ -19,9 +19,9 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Operation;
 use Hugomyb\FilamentMediaAction\Actions\MediaAction;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use Joaopaulolndev\FilamentPdfViewer\Forms\Components\PdfViewerField;
@@ -122,10 +122,11 @@ class SongForm
                             ->columnSpanFull()
                             ->schema([
                                 Textarea::make('lyrics')
-                                    ->label('Lyrics ({} for sections, [] for chords, || for a new slide)')
+                                    ->label('Lyrics')
+                                    ->helperText('{V1} starts a section, [C] is a chord, || starts a new slide')
                                     ->required()
-                                    ->rows(28)
-                                    ->live(debounce: 600),
+                                    ->rows(25)
+                                    ->extraInputAttributes(['style' => 'font-family: monospace']),
                                 View::make('filament.slide-preview')
                                     ->viewData(fn (Get $get): array => [
                                         'preview' => app(SlideBuilder::class)->previewSong(
@@ -167,7 +168,9 @@ class SongForm
                             ->downloadable(),
                         // ->disk('google'),
                     ]),
-                    Tab::make('History')->schema([
+                    Tab::make('History')
+                        ->hiddenOn(Operation::Create)
+                        ->schema([
                         TextEntry::make('history')->hiddenLabel('true')
                             ->state(function (Song $record) {
                                 if ($record) {

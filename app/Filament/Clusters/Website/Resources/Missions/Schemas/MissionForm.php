@@ -28,6 +28,7 @@ class MissionForm
                 TextInput::make('slug')
                     ->required(),
                 RichEditor::make('description')
+                    ->default('<p>line one, &nbsp;<br>line two, &nbsp;<br>line three</p>')
                     ->required()
                     ->columnSpanFull(),
                 FileUpload::make('image')

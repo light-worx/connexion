@@ -2,247 +2,184 @@
 
 namespace App\Reports;
 
-use Illuminate\Support\Facades\Route;
-use Lightworx\FilamentReports\Reports\BaseReport;
 use App\Models\Chord;
 use App\Models\Song;
+use App\Reports\Concerns\DrawsChords;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+use Lightworx\FilamentReports\Reports\BaseReport;
 
 class SongReport extends BaseReport
 {
-    protected $song;
+    use DrawsChords;
 
-    public function __construct()
-    {
-        parent::__construct();
-        $this->config['default_font']['family'] = 'Courier';
-        $this->config['default_font']['size'] = 11;
-        $this->config['page']['margins']['left'] = 15;
-        $this->config['page']['margins']['right'] = 10;
-        $this->config['page']['margins']['top'] = 20;
-        $this->config['page']['orientation'] = 'P';
-        $this->config['footer']['enabled'] = false;
-    }
+    private const LINE_HEIGHT = 3.5;
+    private const TOP = 30;      // first lyric line
+    private const BOTTOM = 287;  // lowest point to print on A4 portrait
+
+    protected Song $song;
 
     public static function routes(): void
     {
-        Route::get('/admin/worship/reports/songs/{song}', function ($songId) {
-            $song = Song::findOrFail($songId);
-            return (new static())->setSong($song)->handle();
-        })->name('reports.song');
+        Route::middleware(['web', 'auth'])
+            ->get('/admin/worship/reports/songs/{song}', function (string $song) {
+                $report = (new static())->setSong(Song::findOrFail($song));
+                $report->generate();
+
+                return response($report->Output('S'), 200, [
+                    'Content-Type' => 'application/pdf',
+                    'Content-Disposition' => 'inline; filename="' . $report->getFilename() . '"',
+                ]);
+            })
+            ->name('reports.song');
     }
 
-    public function setSong($song): static
+    public function setSong(Song $song): static
     {
         $this->song = $song;
+
         return $this;
-    }
-
-    public function Header(): void
-    {
-        if (!$this->config['header']['enabled']) {
-            return;
-        }
-        $this->SetY($this->config['page']['margins']['top'] - 5);
-        if ($this->reportTitle) {
-
-            $this->SetFont('Courier', '', 10);
-            $this->SetXY(171,14);
-            $this->Cell(30, 0, 'Key: ' . $this->song->key, 0, 0, 'R');
-            $this->SetXY(171,19);
-            $this->Cell(30, 0, $this->song->tempo, 0, 0, 'R');
-            $this->SetFont('Courier', 'B', 14);
-            $this->Text(15, 16, $this->reportTitle);
-            $this->SetFont('Courier', 'I', 10);
-            $this->Text(15, 20, $this->song->author);
-            $this->SetFont('Courier', '', 10);
-        }
-        $this->SetDrawColor(0,0,0);
-        $this->SetXY(15,22);
-        $this->Line(
-            $this->config['page']['margins']['left'],
-            $this->GetY(),
-            $this->GetPageWidth() - $this->config['page']['margins']['right'],
-            $this->GetY()
-        );
-        $this->Ln(5);
-
-        // Song lyrics
-        $lines=explode(PHP_EOL, $this->song->lyrics);
-        $y=30;
-        $vo=explode(" ",$this->song->verseorder);
-        foreach ($lines as $line) {
-            $line=$this->convert_smart_quotes($line);
-            if (trim($line) === '||') { 
-                continue; 
-            }
-            $line = str_replace('||', '', $line);
-            if (strpos($line, '}')) {
-                $line=str_replace('{', '', $line);
-                $line=str_replace('}', '', $line);
-                $this->SetFont('Courier', 'B', 12);
-                $this->SetTextColor(160, 160, 160);
-                $y=$y+3.5;
-                $shortline = substr($line, 0, 2);
-                $this->text(13, $y, $shortline);
-                $shortline=trim($shortline);
-                $y=$y-3.5;
-                $vos="";
-                foreach ($vo as $kk=>$vv){
-                    if ($vv==$shortline){
-                        $vos.=1+$kk . " ";
-                    }
-                }
-                if ($vos){
-                    $vos=substr($vos,0,-1);
-                }
-                if (strlen($vos)>6){
-                    if (substr($vos,7,1)==" "){
-                        $this->text(170, $y+7, substr($vos,0,7));
-                        $this->text(170, $y+12, substr(trim($vos," "),7));
-                    } else {
-                        $this->text(170, $y+7, substr($vos,0,6));
-                        $this->text(170, $y+12, substr(trim($vos," "),6));
-                    }
-                } else {
-                    $this->text(170, $y+7, $vos);
-                }
-                $this->SetTextColor(0, 0, 0);
-            } else {
-                $this->SetFont('Courier', '', 12);
-                if (strpos($line, ']')) {
-                    $y=$y+3.5;
-                }
-                $x=20;
-                $addme=$x;
-                $chordline="";
-                $minlen=0;
-                for ($i=0; $i<strlen($line); $i++) {
-                    if ($line[$i]=='[') {
-                        $chordsub=substr($line, $i);
-                        $chor=substr($chordsub, 1, -1+strpos($chordsub, ']'));
-                        $minlen=$this->GetStringWidth($chor);
-                        $chordline.=$chor;
-                        $this->SetFont('Courier', '', 12);
-                        $i=$i+strlen($chor)+1;
-                    } else {
-                        $this->text($x, $y, $line[$i]);
-                        if ($minlen ==0){
-                            $chordline.=" ";
-                        } else {
-                            $minlen=$minlen-$this->GetStringWidth(" ");
-                            if ($minlen < 0){
-                                $minlen=0;
-                            }
-                        }
-                        $x=$x+$this->GetStringWidth($line[$i]);
-                    }
-                }
-                $this->SetFont('Courier', 'B', 12);
-                $this->text(20, $y-3.5, $chordline);
-                $this->SetFont('Courier', '', 12);
-            }
-            $y=$y+3.5;
-        }
-
-        // Chord list
-        $this->SetTextColor(0,0,0);
-        $y=26;
-        $chords = $this->_getChords($this->song->lyrics);
-        if (is_array($chords)){
-            foreach ($chords as $chord) {
-                $this->SetFont('Courier', '', 7);
-                $dbchord = Chord::where('chord',$chord)->get();
-                $x1=190;
-                if (count($dbchord)) {
-                    $this->setxy(180,$y);
-                    $this->SetFont('Courier', 'B', 10);
-                    $this->cell(30,5,$chord,0,0,'C');
-                    if ($dbchord[0]->fret==0){
-                        $this->line(190,$y+5,200,$y+5);
-                        $f=0;
-                    } else {
-                        $f=1;
-                        $this->text(202,$y+8,$dbchord[0]->fret);
-                    }
-                    for ($i=6;$i>0;$i--){
-                        $svar="s" . $i;
-                        if ($dbchord[0]->{$svar}=="x"){
-                            $this->SetDrawColor(175,175,175);
-                            $this->line($x1,$y+5,$x1,$y+17);
-                        } else {
-                            $this->SetDrawColor(0,0,0);
-                            $this->line($x1,$y+5,$x1,$y+17);
-                        }
-                        $this->SetDrawColor(0,0,0);
-                        $x1=$x1+2;
-                        if ($i<6){
-                            $this->line(190,2+$y+$i*3,200,2+$y+$i*3);
-                        }
-                    }
-                    $x=188.5;
-                    $cdata=array(
-                        "s6"=>$dbchord[0]->s6,
-                        "s5"=>$dbchord[0]->s5,
-                        "s4"=>$dbchord[0]->s4,
-                        "s3"=>$dbchord[0]->s3,
-                        "s2"=>$dbchord[0]->s2,
-                        "s1"=>$dbchord[0]->s1
-                    );
-                    foreach ($cdata as $cd){
-                        if ($cd !== 'x'){
-                            $cd = $cd - $dbchord[0]->fret + $f;
-                            $this->SetFont('Courier', 'B', 14);
-                            if ($cd > 0){
-                                $this->SetFont('Courier', 'B', 20);
-                                $circle=url('/') . "/images/circle.png";
-                                $this->Image($circle,$x+0.5,$y+2.5+3*$cd,2,2);
-                                $this->SetFont('Courier', 'B', 14);
-                            }
-                            $this->SetFont('Courier', '', 7);
-                        }
-                        $x=$x+2;
-                    }
-                } else {
-                    $this->SetTextColor(125,125,125);
-                    $this->setxy(180,$y);
-                    $this->SetFont('Courier', 'B', 10);
-                    $this->cell(30,5,$chord,0,0,'C');            
-                    $this->SetTextColor(0,0,0);
-                    $this->SetDrawColor(125,125,125);
-                    for ($i=1;$i<7;$i++){
-                        $this->line($x1,$y+5,$x1,$y+17);
-                        $x1=$x1+2;
-                        if ($i<6){
-                            $this->line(190,2+$y+$i*3,200,2+$y+$i*3);
-                        }
-                    }
-                    $this->SetFillColor(0,0,0);
-                }
-                $y=$y+18;
-            }
-        }
     }
 
     public function generate(): void
     {
         $this->setReportTitle($this->song->title);
-        $this->AddPage();
+        $this->SetAutoPageBreak(false);
+        $this->AddPage('P');
+
+        // Chords first, so that they are on page 1 even if the lyrics run over
+        $this->renderChords();
+        $this->renderLyrics();
     }
+
+    // Repeated on every page
+    public function Header(): void
+    {
+        $this->SetTextColor(0, 0, 0);
+        $this->SetFont('Courier', 'B', 14);
+        $this->Text(15, 16, $this->encode($this->reportTitle));
+        $this->SetFont('Courier', 'I', 10);
+        $this->Text(15, 20, $this->encode($this->song->author));
+        $this->SetFont('Courier', '', 10);
+        $this->SetXY(171, 14);
+        $this->Cell(30, 0, $this->encode('Key: ' . $this->song->key), 0, 0, 'R');
+        $this->SetXY(171, 19);
+        $this->Cell(30, 0, $this->encode($this->song->tempo), 0, 0, 'R');
+        $this->SetDrawColor(0, 0, 0);
+        $this->Line(15, 22, $this->GetPageWidth() - 10, 22);
+    }
+
+    public function Footer(): void {}
 
     protected function getFilename(): string
     {
-        return 'song-report-' . now()->format('Y-m-d') . '.pdf';
+        return (Str::slug($this->song->title) ?: 'song') . '.pdf';
     }
 
-    private function _getChords($lyrics)
+    private function renderLyrics(): void
     {
-        preg_match_all("/\[([^\]]*)\]/", $lyrics, $matches);
-        $chords=array_unique($matches[1]);
-        asort($chords);
-        if (count($chords)) {
-            return $chords;
-        } else {
-            return "";
+        $order = preg_split('/\s+/', (string) $this->song->verseorder, -1, PREG_SPLIT_NO_EMPTY);
+        $y = self::TOP;
+
+        foreach (preg_split('/\R/', (string) $this->song->lyrics) as $line) {
+            if (trim($line) === '||') {
+                continue;
+            }
+
+            $line = str_replace('||', '', $line);
+            $isMarker = str_contains($line, '}');
+            $hasChords = ! $isMarker && preg_match('/\[[^\]]*\]/', $line);
+
+            // Keep a verse marker together with the lines that follow it
+            $needed = $isMarker ? 4 * self::LINE_HEIGHT : ($hasChords ? self::LINE_HEIGHT : 0);
+
+            if ($y + $needed > self::BOTTOM) {
+                $this->AddPage('P');
+                $y = self::TOP;
+            }
+
+            if ($isMarker) {
+                $this->renderMarker($line, $order, $y);
+            } else {
+                if ($hasChords) {
+                    $y += self::LINE_HEIGHT;
+                }
+
+                $this->renderLine($line, $y);
+            }
+
+            $y += self::LINE_HEIGHT;
         }
+    }
+
+    // A verse label, with its position(s) in the verse order on the right
+    private function renderMarker(string $line, array $order, float $y): void
+    {
+        $label = trim(substr(str_replace(['{', '}'], '', $line), 0, 2));
+        $positions = array_map(fn (int $key) => $key + 1, array_keys($order, $label));
+
+        $this->SetFont('Courier', 'B', 12);
+        $this->SetTextColor(160, 160, 160);
+        $this->Text(13, $y + self::LINE_HEIGHT, $this->encode($label));
+
+        if ($positions) {
+            foreach (explode("\n", wordwrap(implode(' ', $positions), 7)) as $row => $text) {
+                $this->Text(170, $y + 7 + 5 * $row, $text);
+            }
+        }
+
+        $this->SetTextColor(0, 0, 0);
+    }
+
+    // Courier is monospaced, so chords are lined up by counting characters
+    private function renderLine(string $line, float $y): void
+    {
+        $lyrics = '';
+        $chords = '';
+
+        foreach (preg_split('/(\[[^\]]*\])/', $line, -1, PREG_SPLIT_DELIM_CAPTURE) as $part) {
+            if (preg_match('/^\[([^\]]*)\]$/', $part, $match)) {
+                $column = max(strlen($lyrics), $chords === '' ? 0 : strlen($chords) + 1);
+                $chords = str_pad($chords, $column) . $this->encode($match[1]);
+            } else {
+                $lyrics .= $this->encode($part);
+            }
+        }
+
+        $this->SetFont('Courier', '', 12);
+        $this->Text(20, $y, $lyrics);
+
+        if ($chords !== '') {
+            $this->SetFont('Courier', 'B', 12);
+            $this->Text(20, $y - self::LINE_HEIGHT, $chords);
+        }
+    }
+
+    private function renderChords(): void
+    {
+        preg_match_all('/\[([^\]]+)\]/', (string) $this->song->lyrics, $matches);
+        $names = array_unique($matches[1]);
+        sort($names);
+
+        if (! $names) {
+            return;
+        }
+
+        // One query for all the chords; the first fingering of each name wins
+        $chords = Chord::whereIn('chord', $names)->orderBy('id')->get()->unique('chord')->keyBy('chord');
+
+        // Shrink the diagrams if there are too many to fit down the page
+        $slot = min(18, (self::BOTTOM - 26) / count($names));
+        $fretGap = ($slot - 6) / 4;
+
+        foreach ($names as $index => $name) {
+            $this->drawChord($chords->get($name) ?? $name, 190, 26 + $index * $slot, 2, $fretGap, min(2, $fretGap * 0.8));
+        }
+    }
+
+    // The built-in Courier font expects Windows-1252, not UTF-8
+    private function encode(?string $text): string
+    {
+        return mb_convert_encoding($this->convert_smart_quotes((string) $text), 'Windows-1252', 'UTF-8');
     }
 }

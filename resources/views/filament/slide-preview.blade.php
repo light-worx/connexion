@@ -10,7 +10,7 @@
 --}}
 <div
     x-data="{
-        look: $persist({ font: 'Segoe UI', size: 80, bg: '#000000', fg: '#ffffff' }).as('song-preview-look'),
+        look: { font: 'Segoe UI', size: 80, bg: '#000000', fg: '#ffffff' }, // the presenter defaults
         chords: $persist(false).as('song-preview-chords'),
         offerChords: {{ ($withChords ?? false) ? 'true' : 'false' }},
         large: [],
@@ -169,10 +169,6 @@
         <style>
             .sp-controls { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; font-size: .8rem; margin-bottom: .75rem; }
             .sp-controls label { display: flex; gap: .35rem; align-items: center; }
-            .sp-controls input[type=text], .sp-controls input[type=number] { background: transparent; border: 1px solid rgb(127 127 127 / .4); border-radius: .375rem; padding: .25rem .5rem; font-size: .8rem; }
-            .sp-controls input[type=text] { width: 9rem; }
-            .sp-controls input[type=number] { width: 5rem; }
-            .sp-controls input[type=color] { width: 2rem; height: 1.75rem; }
             .sp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: .75rem; max-height: 36rem; overflow-y: auto; align-content: start; }
             .sp-card { min-width: 0; }
             .sp-card.sp-large { grid-column: 1 / -1; }
@@ -194,13 +190,9 @@
             .sp-warning { font-size: .8rem; margin-bottom: .5rem; }
         </style>
 
-        <div class="sp-controls" x-on:keydown.enter.prevent>
+        <div class="sp-controls">
             <strong x-ref="count"></strong>
-            <label>Font <input type="text" x-model.lazy="look.font" x-on:change="$nextTick(() => render())"></label>
-            <label>Largest text <input type="number" min="20" max="300" step="2" x-model.number="look.size" x-on:input="$nextTick(() => render())"></label>
-            <label>Background <input type="color" x-model="look.bg" x-on:input="$nextTick(() => render())"></label>
-            <label>Text <input type="color" x-model="look.fg" x-on:input="$nextTick(() => render())"></label>
-            <label x-show="offerChords"><input type="checkbox" x-model="chords" x-on:change="$nextTick(() => render())"> Show chords</label>
+                        <label x-show="offerChords"><input type="checkbox" x-model="chords" x-on:change="$nextTick(() => render())"> Show chords</label>
         </div>
 
         <p class="sp-warning" x-ref="warnings"></p>
