@@ -104,10 +104,16 @@
                 const box = this.el('span', 'sp-box');
                 const text = this.el('span', 'sp-text' + (slide.kind === 'title' ? ' sp-title' : ''));
                 const lines = showChords && slide.chords ? slide.chords : slide.lines;
-                lines.forEach(source => {
-                    const line = this.buildLine(source, showChords);
-                    if (slide.flow === 'paragraphs') line.classList.add('sp-para');
-                    text.append(line);
+                lines.forEach((source, n) => {
+                    if (slide.flow === 'paragraphs') {
+                        const para = this.el('span', 'sp-para');
+                        const runs = slide.runs?.[n] ?? [{ text: source, bold: false }];
+                        runs.forEach(run => para.append(run.bold ? this.el('strong', 'sp-all', run.text) : run.text));
+                        if (slide.runs) text.classList.add('sp-prayer');
+                        text.append(para);
+                    } else {
+                        text.append(this.buildLine(source, showChords));
+                    }
                 });
                 box.append(text);
                 stage.append(box);
@@ -148,7 +154,7 @@
 
             const notes = [];
             if (lo < max - 1) notes.push('shrunk to ' + Math.round(lo) + 'px');
-            const wraps = [...text.querySelectorAll('.sp-line:not(.sp-para)')].some(line => {
+            const wraps = [...text.querySelectorAll('.sp-line')].filter(line => ! line.closest('.sp-para')).some(line => {
                 const tops = [...line.querySelectorAll('.sp-word')].map(word => word.offsetTop);
                 return tops.length && Math.max(...tops) - Math.min(...tops) > lo * 0.6;
             });
@@ -175,8 +181,10 @@
             .sp-box { position: absolute; top: 54px; bottom: 54px; left: 115.2px; right: 115.2px; display: flex; align-items: center; justify-content: center; }
             .sp-text { display: block; width: 100%; text-align: center; font-weight: 600; line-height: 1.22; text-shadow: 0 .04em .1em rgb(0 0 0 / .55); overflow-wrap: break-word; }
             .sp-text.sp-title { font-weight: 700; }
+            .sp-text.sp-prayer { font-weight: 400; }
+            .sp-all { font-weight: 800; }
             .sp-line { display: block; }
-            .sp-para { margin-bottom: .55em; }
+            .sp-para { display: block; margin-bottom: .55em; white-space: pre-line; }
             .sp-para:last-child { margin-bottom: 0; }
             .sp-word { display: inline-block; }
             .sp-seg { display: inline-flex; flex-direction: column; align-items: flex-start; vertical-align: bottom; }

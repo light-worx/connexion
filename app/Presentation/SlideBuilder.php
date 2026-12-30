@@ -16,6 +16,7 @@ class SlideBuilder
         protected int $songLines = 4,      // max lines per song slide
         protected int $prayerChars = 250,  // soft max characters per prayer slide
         protected int $verseChars = 350,   // soft max characters per Bible slide
+        protected ?string $congregationStyle = null, // 'bold' or 'caps'; null reads the setting
     ) {}
 
     public function build(Service $service): array
@@ -338,38 +339,85 @@ class SlideBuilder
     protected function prayerSlides(Prayer $prayer): array
     {
         $html = preg_replace(['#</p>#i', '#<br\s*/?>#i'], ["\n\n", "\n"], (string) $prayer->words);
+        // Remember bold (the whole congregation reads it) as \x02 ... \x03 while the tags are stripped.
+        $html = preg_replace(['#<(strong|b)(\s[^>]*)?>#i', '#</(strong|b)>#i'], ["\x02", "\x03"], $html);
         $text = html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
         $text = str_replace("\u{00A0}", ' ', $text);
 
-        $paras = array_values(array_filter(array_map(
-            fn ($p) => trim(preg_replace('/[ \t]+/', ' ', $p)),
-            preg_split('/\n\s*\n/u', $text)
-        )));
+        // Close and reopen bold around any break inside it, so every paragraph is complete.
+        $text = preg_replace_callback(
+            '/\x02([^\x03]*)\x03/u',
+            fn ($m) => "\x02" . preg_replace('/\|\||\n\s*\n/u', "\x03$0\x02", $m[1]) . "\x03",
+            $text
+        );
 
-        // group paragraphs into slides up to the character limit
-        $slides = [];
-        $current = [];
-        $len = 0;
-        foreach ($paras as $p) {
-            if ($current && $len + strlen($p) > $this->prayerChars) {
-                $slides[] = $current;
-                $current = [];
-                $len = 0;
+        // Keep spaces and line ends outside the markers, so they can be trimmed.
+        $text = preg_replace(['/(\s+)\x03/u', '/\x02(\s+)/u'], ["\x03$1", "$1\x02"], $text);
+
+        $paragraphs = fn (string $block) => array_values(array_filter(
+            array_map(
+                fn ($p) => trim(preg_replace('/[ \t]+/', ' ', $p)),
+                preg_split('/\n\s*\n/u', $block)
+            ),
+            fn ($p) => trim(str_replace(["\x02", "\x03"], '', $p)) !== ''
+        ));
+
+        if (str_contains($text, '||')) {
+            // The author has chosen the breaks, so only those apply (as in songs).
+            $slides = array_values(array_filter(array_map($paragraphs, explode('||', $text))));
+        } else {
+            // group paragraphs into slides up to the character limit
+            $slides = [];
+            $current = [];
+            $len = 0;
+            foreach ($paragraphs($text) as $p) {
+                if ($current && $len + strlen(str_replace(["\x02", "\x03"], '', $p)) > $this->prayerChars) {
+                    $slides[] = $current;
+                    $current = [];
+                    $len = 0;
+                }
+                $current[] = $p;
+                $len += strlen(str_replace(["\x02", "\x03"], '', $p));
             }
-            $current[] = $p;
-            $len += strlen($p);
-        }
-        if ($current) {
-            $slides[] = $current;
+            if ($current) {
+                $slides[] = $current;
+            }
         }
 
-        $out = array_map(fn ($paragraphs) => [
-            'kind'  => 'text',
-            'flow'  => 'paragraphs',   // each entry is a paragraph, not a line
-            'label' => $prayer->title,
-            'lines' => $paragraphs,
-        ], $slides);
+        $style = $this->congregationStyle ?? setting('presentation_congregation_style', 'bold');
+        $caps = strtolower(trim((string) $style)) === 'caps';
+
+        $out = array_map(function ($paragraphs) use ($prayer, $caps) {
+            $runs = array_map(fn ($p) => $this->runs($p, $caps), $paragraphs);
+            $slide = [
+                'kind'  => 'text',
+                'flow'  => 'paragraphs',   // each entry is a paragraph, not a line
+                'label' => $prayer->title,
+                'lines' => array_map(fn ($r) => implode('', array_column($r, 'text')), $runs),
+            ];
+            if (! $caps) {
+                $slide['runs'] = $runs; // which parts of each paragraph are bold
+            }
+
+            return $slide;
+        }, $slides);
 
         return $out ?: [['kind' => 'title', 'label' => $prayer->title, 'lines' => [$prayer->title]]];
+    }
+
+    /** Splits a marked paragraph into plain and bold pieces, upper-casing bold ones if asked. */
+    protected function runs(string $paragraph, bool $caps): array
+    {
+        $runs = [];
+        $bold = false;
+        foreach (preg_split('/([\x02\x03])/', $paragraph, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY) as $piece) {
+            if ($piece === "\x02" || $piece === "\x03") {
+                $bold = $piece === "\x02";
+                continue;
+            }
+            $runs[] = ['text' => $bold && $caps ? mb_strtoupper($piece) : $piece, 'bold' => $bold];
+        }
+
+        return $runs;
     }
 }

@@ -50,7 +50,7 @@ class PrayerForm
                         RichEditor::make('words')
                             ->required()
                             ->live(debounce: 600),
-                        View::make('filament.prayers.slide-preview')
+                        View::make('filament.slide-preview')
                             ->viewData(function (Get $get): array {
                                 $words = $get('words');
 

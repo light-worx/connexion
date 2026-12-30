@@ -126,12 +126,13 @@ class SongForm
                                     ->required()
                                     ->rows(28)
                                     ->live(debounce: 600),
-                                View::make('filament.songs.slide-preview')
-                                    ->viewData(fn (Get $get): array => app(SlideBuilder::class)->previewSong(
-                                        $get('title'),
-                                        $get('lyrics'),
-                                        $get('verseorder'),
-                                    )),
+                                View::make('filament.slide-preview')
+                                    ->viewData(fn (Get $get): array => [
+                                        'preview' => app(SlideBuilder::class)->previewSong(
+                                            $get('title'), $get('lyrics'), $get('verseorder'),
+                                        ),
+                                        'withChords' => true,
+                                    ]),
                             ]),
                     ]),
                     Tab::make('Media')->schema([

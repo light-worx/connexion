@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Connexion Present
+Comment=Launch Connexion Present
+Path=/var/www/connexion/go/connexion-present
+Exec=/var/www/connexion/go/connexion-present/connexion.sh
+Icon=/var/www/connexion/go/connexion-present/connexion-present.png
+Terminal=false
+StartupNotify=true
+Categories=AudioVideo;Presentation;
+Path=
