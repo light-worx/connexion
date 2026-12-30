@@ -25,6 +25,8 @@
   #text p { margin: 0 0 .55em; white-space: pre-line; }
   #text p:last-child { margin-bottom: 0; }
   #text.title { font-weight: 700; }
+  #text.prayer { font-weight: 400; }
+  #text strong { font-weight: 800; }
   #text.verses { text-align: left; font-weight: 500; line-height: 1.3; }
   #text.verses sup { font-size: .55em; font-weight: 600; opacity: .8; margin-right: .15em; vertical-align: top; position: relative; top: .15em; }
   #text .ref { margin-top: .9em; font-size: .5em; font-weight: 500; opacity: .85; text-align: left; }
@@ -146,7 +148,18 @@ function buildText(sl) {
     text.append(p);
     if (sl.ref) { const r = document.createElement('div'); r.className = 'ref'; r.textContent = sl.ref; text.append(r); }
   } else if (sl.flow === 'paragraphs') {
-    lines.forEach(l => { const p = document.createElement('p'); p.textContent = l; text.append(p); });
+    lines.forEach((l, i) => {
+      const p = document.createElement('p');
+      const runs = (sl.runs && sl.runs[i]) || [{ text: l }];
+      runs.forEach(r => {
+        if (!r.bold) { p.append(r.text); return; }
+        const b = document.createElement('strong');
+        b.textContent = r.text;
+        p.append(b);
+      });
+      text.append(p);
+    });
+    if (sl.runs) text.classList.add('prayer');
   } else {
     lines.forEach(l => {
       const d = document.createElement('span'); d.className = 'line';

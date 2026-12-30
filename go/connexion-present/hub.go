@@ -31,6 +31,11 @@ type MediaRef struct {
 	Loop bool   `json:"loop"`
 }
 
+type Run struct {
+	Text string `json:"text"`
+	Bold bool   `json:"bold,omitempty"`
+}
+
 type Slide struct {
 	ID     string    `json:"id"`
 	Kind   string    `json:"kind"` // text | title | media
@@ -40,6 +45,7 @@ type Slide struct {
 	Lines  []string  `json:"lines"`
 	Verses []Verse   `json:"verses,omitempty"`
 	Media  *MediaRef `json:"media,omitempty"`
+	Runs   [][]Run   `json:"runs,omitempty"`
 }
 
 // SlideshowCfg marks an item (an image group) whose slides advance by themselves.

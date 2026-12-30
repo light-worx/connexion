@@ -3,7 +3,6 @@
 namespace App\Providers;
 
 use App\Helpers\InstallationHelper;
-use App\Livewire\ServicePlanner;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use App\Livewire\WorshipPlanRosterPreview;
 use Illuminate\Database\Eloquent\Model;
@@ -44,16 +43,16 @@ class AppServiceProvider extends ServiceProvider
         Relation::morphMap([
             //'book' => 'Bishopm\Church\Models\Book',
             //'course' => 'Bishopm\Church\Models\Course',
-            //'event' => 'Bishopm\Church\Models\Event',
-            //'group' => 'Bishopm\Church\Models\Group',
-            //'household' => 'Bishopm\Church\Models\Household',
-            //'individual' => 'Bishopm\Church\Models\Individual',
+            'event' => 'App\Models\Event',
+            'group' => 'App\Models\Group',
+            'household' => 'App\Models\Household',
+            'individual' => 'App\Models\Individual',
             //'pastoralcase' => 'Bishopm\Church\Models\Pastoralcase',
             //'post' => 'Bishopm\Church\Models\Post',
             //'prayer' => 'Bishopm\Church\Models\Prayer',
-            'mission' => 'Bishopm\Church\Models\Mission',
+            'mission' => 'App\Models\Mission',
             //'sermon' => 'Bishopm\Church\Models\Service',
-            //'song' => 'Bishopm\Church\Models\Song',
+            'song' => 'App\Models\Song',
             //'task' => 'Bishopm\Church\Models\Task',
             'tenant' => 'App\Models\Tenant',
             'venue' => 'App\Models\Venue',
