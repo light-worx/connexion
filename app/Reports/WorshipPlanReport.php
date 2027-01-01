@@ -59,13 +59,13 @@ class WorshipPlanReport extends BaseReport
             if ($plans->isEmpty()) {
                 continue;
             }
-
             // Resolve effective values per plan
             $resolved = $plans->map(fn ($plan) => [
                 'time'     => $plan->service_time,
                 'series'   => $plan->overrideSeries?->series ?? $group->series?->series ?? '',
                 'preacher' => $plan->override_preacher_name ?? $group->preacher_name ?? '',
                 'reading'  => $plan->override_bible_reading ?? $group->bible_reading ?? '',
+                'type'     => $plan->service_type ?? ''
             ]);
 
             // Date label
@@ -86,6 +86,7 @@ class WorshipPlanReport extends BaseReport
                     $series,
                     $first['preacher'] ?: '',
                     $first['reading']  ?: '',
+                    $first['type']  ?: '',
                 ];
             } else {
                 // Different details per slot — show time in the date cell
@@ -95,6 +96,7 @@ class WorshipPlanReport extends BaseReport
                         $slot['series']   ?: '',
                         $slot['preacher'] ?: '',
                         $slot['reading']  ?: '',
+                        $slot['type']  ?: '',
                     ];
                     $date = '';
                 }
@@ -102,9 +104,9 @@ class WorshipPlanReport extends BaseReport
         }
 
         $this->renderTable(
-            headers: ['Date', 'Series', 'Preacher', 'Reading'],
+            headers: ['Date', 'Series', 'Preacher', 'Reading',''],
             rows: $rows,
-            columnWidths: [15, 75, 35, 55]
+            columnWidths: [15, 70, 30, 55, 10]
         );
     }
 

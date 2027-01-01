@@ -4,6 +4,8 @@ use Illuminate\Support\Facades\Route;
 use Spatie\Honeypot\ProtectAgainstSpam;
 use App\Http\Controllers\AppController;
 
+require __DIR__.'/booking.php';
+
 /*Livewire::setUpdateRoute(function ($handle) {
     return Route::post('/custom/livewire/update', $handle)->middleware(['web']);
 });*/

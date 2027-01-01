@@ -46,7 +46,7 @@ class ServiceForm
     {
         return [
             'song' => 'Song',
-            'prayer' => 'Prayer',
+            'prayer' => 'Liturgy',
             'bible' => 'Bible text',
             'media' => 'Single image or video',
             'mediagroup' => 'Slideshow',
@@ -268,7 +268,7 @@ class ServiceForm
                                                     return $song ? $song->title : 'Unknown song';
                                                 case 'prayer':
                                                     $prayer = Prayer::find($record->content_id);
-                                                    return $prayer ? $prayer->title : 'Unknown prayer';
+                                                    return $prayer ? $prayer->title : 'Unknown liturgy';
                                                 case 'media':
                                                     $file = MediaFile::find($record->content_id);
                                                     return $file ? $file->title : 'Unknown media';
