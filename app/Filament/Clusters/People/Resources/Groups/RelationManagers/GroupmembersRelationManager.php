@@ -18,6 +18,7 @@ use Filament\Tables\Table;
 use App\Models\Groupmember;
 use App\Models\Individual;
 use Illuminate\Validation\Rules\Unique;
+use Ysfkaya\FilamentPhoneInput\Tables\PhoneColumn;
 
 class GroupmembersRelationManager extends RelationManager
 {
@@ -52,6 +53,7 @@ class GroupmembersRelationManager extends RelationManager
             ->columns([
                 TextColumn::make('individual.fullname')->label('Name'),
                 TextColumn::make('individual.cellphone')->label('Cellphone'),
+                PhoneColumn::make('individual.cellphone'),
                 TextColumn::make('categories')->label('Service times')->badge()
                     ->visible(fn () => $this->getOwnerRecord()->grouptype === 'service'),
             ])

@@ -8,10 +8,16 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\MarkdownEditor;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
-use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Pages\EditRecord;
 use App\Filament\Clusters\People\Resources\Groups\GroupResource;
 use Filament\Resources\Pages\Enums\ContentTabPosition;
+use App\Jobs\SendSMS;
+use App\Mail\GroupMail;
+use App\Models\Individual;
+use App\Services\BulksmsService;
+use Filament\Notifications\Notification;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Mail;
 
 class EditGroup extends EditRecord
 {
@@ -22,26 +28,23 @@ class EditGroup extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('Group SMS')->label('Group SMS')
+            Action::make('groupSms')->label('Group SMS')
+                ->modalDescription(fn () => $this->members()->filter(fn ($p) => $this->cell($p))->count()
+                    . ' of ' . $this->members()->count() . ' members have a usable cellphone number.')
+                ->schema([Textarea::make('message')->required()->maxLength(480)])
+                ->modalSubmitActionLabel('Send')
+                ->action(fn (array $data) => $this->sendSms($data)),
+            Action::make('groupEmail')->label('Group email')
+                ->modalDescription(fn () => $this->members()->filter(fn ($p) => filled($p->email))->count()
+                    . ' of ' . $this->members()->count() . ' members have an email address.')
                 ->schema([
-                    TextEntry::make('Credits')->state(function (){
-                        /*$smss = new BulksmsService(setting('services.bulksms_clientid'), setting('services.bulksms_api_secret'));
-                        return "Available credits: " . $smss->get_credits();*/
-                    }),
-                    Textarea::make('message')
+                    TextInput::make('subject')->required(),
+                    FileUpload::make('attachment')->disk('local')->directory('attachments')
+                        ->storeFileNamesIn('attachment_name')->maxSize(10240),
+                    MarkdownEditor::make('body')->required(),
                 ])
-                ->action(function (array $data) {
-                    self::sendSMS($data);
-                }),
-            Action::make('Group email')->label('Group email')
-                ->schema([
-                    TextInput::make('subject'),
-                    FileUpload::make('attachment')->preserveFilenames()->directory('attachments'),
-                    MarkdownEditor::make('body')
-                ])
-                ->action(function (array $data) {
-                    self::sendEmail($data);
-                }),
+                ->modalSubmitActionLabel('Send')
+                ->action(fn (array $data) => $this->sendEmail($data)),
             Action::make('Group report')->url(fn (): string => route('reports.group', ['id' => $this->record])),
             DeleteAction::make()
                 ->hidden(fn () => $this->record->rostergroups()->exists()),
@@ -56,5 +59,44 @@ class EditGroup extends EditRecord
     public function getContentTabPosition(): ?ContentTabPosition
     {
         return ContentTabPosition::After;
+    }
+
+    private function members(): Collection
+    {
+        return $this->record->groupmembers()->whereHas('individual')->with('individual')->get()->pluck('individual');
+    }
+
+    private function cell(Individual $person): ?string
+    {
+        return (new BulksmsService(null, null))->normaliseCell((string) $person->cellphone);
+    }
+
+    private function sendSms(array $data): void
+    {
+        $messages = $this->members()
+            ->map(fn ($p) => $this->cell($p))
+            ->filter()
+            ->mapWithKeys(fn ($number) => [$number => $data['message']])
+            ->all();
+
+        if ($messages) {
+            SendSMS::dispatch($messages);
+        }
+
+        Notification::make()->title('SMS queued for ' . count($messages) . ' number(s)')->success()->send();
+    }
+
+    private function sendEmail(array $data): void
+    {
+        $emails = $this->members()->pluck('email')->filter()->unique();
+
+        foreach ($emails as $email) {
+            Mail::to($email)->queue(new GroupMail(
+                $data['subject'], $data['body'], auth()->user()->email,
+                $data['attachment'] ?? null, $data['attachment_name'] ?? null,
+            ));
+        }
+
+        Notification::make()->title('Email queued for ' . $emails->count() . ' address(es)')->success()->send();
     }
 }
