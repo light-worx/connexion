@@ -123,7 +123,7 @@ class SongForm
                             ->schema([
                                 Textarea::make('lyrics')
                                     ->label('Lyrics')
-                                    ->helperText('{V1} starts a section, [C] is a chord, || starts a new slide')
+                                    ->helperText('{V1} starts a section, [C] is a chord, || starts a new slide, > for translation lines')
                                     ->required()
                                     ->rows(25)
                                     ->extraInputAttributes(['style' => 'font-family: monospace']),

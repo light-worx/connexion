@@ -113,6 +113,7 @@
                         text.append(para);
                     } else {
                         text.append(this.buildLine(source, showChords));
+                        if (slide.translations?.[n]) text.append(this.el('span', 'sp-tr', slide.translations[n]));
                     }
                 });
                 box.append(text);
@@ -183,6 +184,7 @@
             .sp-para { display: block; margin-bottom: .55em; white-space: pre-line; }
             .sp-para:last-child { margin-bottom: 0; }
             .sp-word { display: inline-block; }
+            .sp-tr { display: block; font-size: .65em; font-weight: 400; font-style: italic; opacity: .8; white-space: pre-line; margin-bottom: .3em; }
             .sp-seg { display: inline-flex; flex-direction: column; align-items: flex-start; vertical-align: bottom; }
             .sp-chord { font-size: .6em; line-height: 1.2; color: #fbbf24; padding-right: .25em; }
             .sp-caption { display: flex; justify-content: space-between; gap: .5rem; font-size: .75rem; margin-top: .25rem; }

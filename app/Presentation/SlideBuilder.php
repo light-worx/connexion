@@ -234,13 +234,24 @@ class SlideBuilder
         $slides = [];
         foreach ($order as $key) {
             foreach ($this->chunkSection($sections[$key]) as $lines) {
-                $slides[] = [
+                $parts = array_map(fn ($line) => explode("\x04", $line), $lines);
+                $original = array_column($parts, 0);
+                $translations = array_map(
+                    fn ($p) => implode("\n", array_map(fn ($t) => $this->stripChords($t), array_slice($p, 1))),
+                    $parts
+                );
+
+                $slide = [
                     'kind'   => 'text',
                     'flow'   => 'lines',
                     'label'  => $this->label($key),
-                    'lines'  => array_map(fn ($line) => $this->stripChords($line), $lines),
-                    'chords' => $lines, // same lines with [chords] left in, for the musicians' screen
+                    'lines'  => array_map(fn ($line) => $this->stripChords($line), $original),
+                    'chords' => array_map('trim', $original), // [chords] left in, for the musicians' screen
                 ];
+                if (implode('', $translations) !== '') {
+                    $slide['translations'] = $translations; // one per line, '' if none
+                }
+                $slides[] = $slide;
             }
         }
 
@@ -264,7 +275,23 @@ class SlideBuilder
             }
             $key ??= 'V1';
             $sections[$key] ??= [];
-            $sections[$key][] = trim($line);
+            $line = trim($line);
+
+            // "> text" translates the line above. It travels with that line, so it
+            // never counts towards the line limit or lands on a different slide.
+            if (str_starts_with($line, '>')) {
+                $line = trim(substr($line, 1));
+                $last = array_key_last($sections[$key]);
+                $above = $last === null ? '' : $sections[$key][$last];
+                if (trim(str_replace('||', '', $above)) !== '') {
+                    // A "||" at the end of the line above belongs after the translation.
+                    $break = str_ends_with($above, '||') ? '||' : '';
+                    $above = $break ? rtrim(substr($above, 0, -2)) : $above;
+                    $sections[$key][$last] = $above . "\x04" . $line . $break;
+                    continue;
+                }
+            }
+            $sections[$key][] = $line;
         }
 
         return $sections;

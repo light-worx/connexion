@@ -30,9 +30,15 @@ class BulksmsService implements Wireable
         return new static($value['username'], $value['password']);
     }
 
-    public function checkcell($cell)
+    public function normaliseCell(string $cell): ?string
     {
-        return strlen($cell) === 10 && preg_match("/^[0-9]+$/", $cell);
+        $cell = preg_replace('/[^\d+]/', '', $cell);
+
+        if (preg_match('/^0\d{9}$/', $cell)) {
+            return '+27' . substr($cell, 1);
+        }
+
+        return preg_match('/^\+[1-9]\d{7,14}$/', $cell) ? $cell : null;
     }
 
     protected function client()

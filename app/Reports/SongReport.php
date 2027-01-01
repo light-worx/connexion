@@ -87,6 +87,15 @@ class SongReport extends BaseReport
             }
 
             $line = str_replace('||', '', $line);
+            if (str_starts_with(ltrim($line), '>')) {
+                $translation = trim(preg_replace('/\[[^\]]*\]/', '', substr(ltrim($line), 1)));
+                $this->SetFont('Courier', 'I', 10);
+                $this->SetTextColor(100, 100, 100);
+                $this->text(20, $y, $translation);
+                $this->SetTextColor(0, 0, 0);
+                $y = $y + 3.5;
+                continue;
+            }
             $isMarker = str_contains($line, '}');
             $hasChords = ! $isMarker && preg_match('/\[[^\]]*\]/', $line);
 

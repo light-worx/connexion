@@ -46,6 +46,7 @@ type Slide struct {
 	Verses []Verse   `json:"verses,omitempty"`
 	Media  *MediaRef `json:"media,omitempty"`
 	Runs   [][]Run   `json:"runs,omitempty"`
+	Translations []string  `json:"translations,omitempty"`
 }
 
 // SlideshowCfg marks an item (an image group) whose slides advance by themselves.

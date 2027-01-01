@@ -16,4 +16,15 @@ class EditIndividual extends EditRecord
             DeleteAction::make(),
         ];
     }
+
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        if (! auth()->user()->can('Manage:Giving')) {
+            unset($data['giving']);
+        }
+
+        unset($data['uid'], $data['app']);
+
+        return $data;
+    }
 }

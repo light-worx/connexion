@@ -5,9 +5,12 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Individual extends Model
 {
+    use SoftDeletes;
+
     protected $dates = ['deleted_at'];
     public $table = 'individuals';
     protected $guarded = ['id'];
@@ -52,5 +55,10 @@ class Individual extends Model
     public function ledProjects(): BelongsToMany
     {
         return $this->belongsToMany(Project::class, 'project_leads');
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 }

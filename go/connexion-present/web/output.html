@@ -22,6 +22,7 @@
     text-shadow: 0 .04em .1em rgba(0,0,0,.55); overflow-wrap: break-word;
   }
   #text .line { display: block; }
+  #text .tr { display: block; font-size: .65em; font-weight: 400; font-style: italic; opacity: .8; white-space: pre-line; margin-bottom: .3em; }
   #text p { margin: 0 0 .55em; white-space: pre-line; }
   #text p:last-child { margin-bottom: 0; }
   #text.title { font-weight: 700; }
@@ -160,10 +161,15 @@ function buildText(sl) {
       text.append(p);
     });
     if (sl.runs) text.classList.add('prayer');
-  } else {
-    lines.forEach(l => {
+  }  else {
+    lines.forEach((l, i) => {
       const d = document.createElement('span'); d.className = 'line';
       d.textContent = l || '\u00a0'; text.append(d);
+      const t = sl.translations && sl.translations[i];
+      if (t) {
+        const tr = document.createElement('span'); tr.className = 'tr';
+        tr.textContent = t; text.append(tr);
+      }
     });
   }
   fit();

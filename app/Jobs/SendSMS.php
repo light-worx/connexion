@@ -25,10 +25,9 @@ class SendSMS implements ShouldQueue
     {
         $smss = new BulksmsService(setting('services.bulksms_clientid'), setting('services.bulksms_api_secret'));
         $final=array();
-        foreach ($this->messages as $no=>$msg) {
-            $newno = "+27" . substr($no, 1);
-            if ($smss->checkcell($no)) {
-                $final[] = array('to' => $newno, 'body' => $msg);
+        foreach ($this->messages as $no => $msg) {
+            if ($to = $smss->normaliseCell((string) $no)) {
+                $final[] = ['to' => $to, 'body' => $msg];
             }
         }
         Log::info('Sending messages to ' . count($final) . ' recipients');

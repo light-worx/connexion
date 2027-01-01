@@ -2,10 +2,12 @@
 
 namespace App\Filament\Clusters\People\Resources\Individuals\Schemas;
 
+use App\Models\User;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Textarea;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
@@ -127,35 +129,15 @@ class IndividualForm
                                 Grid::make(1)
                                     ->schema([
                                         Select::make('household_id')
-                                            ->required()
                                             ->label('Household')
+                                            ->required()
                                             ->relationship('household', 'surname')
                                             ->getOptionLabelFromRecordUsing(fn ($record) => $record->name)
-                                            ->searchable()
+                                            ->searchable(['surname', 'address1'])
                                             ->preload()
-                                            ->createOptionForm(function (Get $get){
-                                                return [
-                                                TextInput::make('address1'),
-                                                TextInput::make('address2'),
-                                                TextInput::make('address3'),
-                                                TextInput::make('homephone'),
-                                                TextInput::make('surname')
-                                                    ->default($get('surname'))
-                                                    ->required(),
-                                            ];}),
-                                        Section::make('Household')
-                                            ->relationship('household')
-                                            ->schema([
-                                                TextInput::make('address1')->label('Address 1'),
-                                                TextInput::make('address2')->label('Address 2'),
-                                                TextInput::make('address3')->label('Address 3'),
-                                                TextInput::make('homephone')->label('Phone'),
-                                                TextInput::make('surname')
-                                                    ->label('Surname (used for sorting and to describe household)')
-                                                    ->disabled(fn ($get) => false),
-                                            ])
-                                            ->collapsed()
-                                            ->visible(fn ($get) => $get('household_id') !== null),
+                                            ->createOptionForm(fn (Get $get) => self::householdFields($get('surname')))
+                                            ->editOptionForm(self::householdFields())
+                                            ->editOptionModalHeading('Edit household (applies to everyone in it)'),
                                     ]),
                             ]),
                         Tab::make('Pastoral')
@@ -183,13 +165,24 @@ class IndividualForm
                                         'child' => 'Child',
                                         'non-member' => 'Non-member'
                                     ]),
-                                TextInput::make('giving'),
+                                TextInput::make('giving')
+                                    ->label('Planned giving number')
+                                    ->visible(fn (): bool => auth()->user()->can('Manage:Giving')),
+                                TextEntry::make('giving_status')
+                                    ->label('Planned giving number')
+                                    ->state(fn (?Individual $record): string => filled($record?->giving) ? 'Recorded' : 'Blank')
+                                    ->hidden(fn (): bool => auth()->user()->can('Manage:Giving')),
                                 Textarea::make('notes')
                                     ->columnSpanFull(),            
-                                TextInput::make('user_id')
-                                    ->numeric(),
-                                TextInput::make('uid'),
-                                TextInput::make('app'),
+                                Select::make('user_id')
+                                    ->label('Login account')
+                                    ->relationship('user', 'name')
+                                    ->getOptionLabelFromRecordUsing(fn (User $record) => "{$record->name} ({$record->email})")
+                                    ->searchable(['name', 'email'])
+                                    ->preload()
+                                    ->unique(ignoreRecord: true)
+                                    ->validationMessages(['unique' => 'This login is already linked to another person.'])
+                                    ->visible(fn (): bool => auth()->user()->hasRole('super_admin')),
                                 TextInput::make('online')
                                     ->numeric(),
                                 TextInput::make('nametag_exclude')
@@ -197,5 +190,19 @@ class IndividualForm
                             ])
                     ])
             ]);
+    }
+
+    private static function householdFields(?string $surname = null): array
+    {
+        return [
+            TextInput::make('surname')
+                ->label('Surname (used for sorting and to describe household)')
+                ->default($surname)
+                ->required(),
+            TextInput::make('address1')->label('Address 1'),
+            TextInput::make('address2')->label('Address 2'),
+            TextInput::make('address3')->label('Address 3'),
+            TextInput::make('homephone')->label('Phone'),
+        ];
     }
 }
