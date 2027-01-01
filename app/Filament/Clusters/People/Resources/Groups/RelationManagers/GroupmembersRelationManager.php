@@ -17,6 +17,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use App\Models\Groupmember;
 use App\Models\Individual;
+use Illuminate\Validation\Rules\Unique;
 
 class GroupmembersRelationManager extends RelationManager
 {
@@ -26,56 +27,36 @@ class GroupmembersRelationManager extends RelationManager
 
     public function form(Schema $schema): Schema
     {
-        return $schema
-            ->components([
-                Select::make('individual_id')
-                    ->label('Group member')
-                    ->options(Individual::orderBy('surname')->get()->pluck('fullname', 'id'))
-                    ->searchable(),
-                Select::make('categories')->label('Service times (if applicable)')
-                    ->visible(function ($livewire){
-                        if ($livewire->ownerRecord->grouptype=="service"){
-                            return true;
-                        } else {
-                            return false;
-                        }
-                    })
-                    ->multiple()
-                    ->options(fn () => array_combine(setting('services'),setting('services'))),
-            ]);
+        return $schema->components([
+            Select::make('individual_id')
+                ->label('Group member')
+                ->relationship('individual', 'surname')
+                ->getOptionLabelFromRecordUsing(fn ($record) => $record->fullname)
+                ->searchable(['firstname', 'surname'])
+                ->preload()
+                ->required()
+                ->unique(ignoreRecord: true, modifyRuleUsing: fn (Unique $rule) => $rule->where('group_id', $this->getOwnerRecord()->getKey()))
+                ->validationMessages(['unique' => 'This person is already in the group.']),
+            Select::make('categories')
+                ->label('Service times')
+                ->multiple()
+                ->options(fn () => array_combine(setting('services'), setting('services')))
+                ->visible(fn () => $this->getOwnerRecord()->grouptype === 'service'),
+        ]);
     }
 
     public function table(Table $table): Table
     {
         return $table
-            ->recordTitle(fn (Groupmember $record): string => "{$record->firstname} {$record->surname}")
+            ->modifyQueryUsing(fn ($query) => $query->whereHas('individual'))
             ->columns([
                 TextColumn::make('individual.fullname')->label('Name'),
-                TextColumn::make('categories')->label('Service (if applicable)')
-                    ->visible(function ($livewire){
-                        if ($livewire->ownerRecord->grouptype=="service"){
-                            return true;
-                        } else {
-                            return false;
-                        }
-                    }),
+                TextColumn::make('individual.cellphone')->label('Cellphone'),
+                TextColumn::make('categories')->label('Service times')->badge()
+                    ->visible(fn () => $this->getOwnerRecord()->grouptype === 'service'),
             ])
-            ->emptyStateHeading('No group members')
-            ->filters([
-                //
-            ])
-            ->headerActions([
-                AssociateAction::make()->label('Add group member')
-                    ->preloadRecordSelect(),
-            ])
-            ->recordActions([
-                DissociateAction::make()->label('Remove')
-            ])
-            ->toolbarActions([
-                BulkActionGroup::make([
-                    DissociateBulkAction::make(),
-                    DeleteBulkAction::make(),
-                ]),
-            ]);
+            ->headerActions([CreateAction::make()->label('Add group member')])
+            ->recordActions([EditAction::make(), DeleteAction::make()->label('Remove')])
+            ->toolbarActions([BulkActionGroup::make([DeleteBulkAction::make()->label('Remove')])]);
     }
 }

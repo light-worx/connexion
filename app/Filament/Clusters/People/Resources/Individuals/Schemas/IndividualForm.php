@@ -169,7 +169,7 @@ class IndividualForm
                                     ->label('Planned giving number')
                                     ->visible(fn (): bool => auth()->user()->can('Manage:Giving')),
                                 TextEntry::make('giving_status')
-                                    ->label('Planned giving number')
+                                    ->label('Planned giving status')
                                     ->state(fn (?Individual $record): string => filled($record?->giving) ? 'Recorded' : 'Blank')
                                     ->hidden(fn (): bool => auth()->user()->can('Manage:Giving')),
                                 Textarea::make('notes')

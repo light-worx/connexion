@@ -43,7 +43,8 @@ class EditGroup extends EditRecord
                     self::sendEmail($data);
                 }),
             Action::make('Group report')->url(fn (): string => route('reports.group', ['id' => $this->record])),
-            DeleteAction::make(),
+            DeleteAction::make()
+                ->hidden(fn () => $this->record->rostergroups()->exists()),
         ];
     }
 

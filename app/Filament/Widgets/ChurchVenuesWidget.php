@@ -54,9 +54,10 @@ class ChurchVenuesWidget extends CalendarWidget
         $future = date('Y-m-d', strtotime('+ 1 week'));
 
         return Diaryentry::query()
-            ->where('diarydatetime', '>', $past)
-            ->where('diarydatetime', '<', $future)
-            ->get();
+            ->with('diarisable')
+            ->where('diarydatetime', '>=', $info->start)
+            ->where('diarydatetime', '<', $info->end)
+            ->get(); // plus the venue_id filter in the venue widget
     }
 
     public function getResources(): Collection|array

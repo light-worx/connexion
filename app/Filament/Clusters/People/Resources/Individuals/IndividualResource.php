@@ -14,6 +14,8 @@ use App\Filament\Clusters\People\Resources\Individuals\Pages\ListIndividuals;
 use App\Filament\Clusters\People\Resources\Individuals\Schemas\IndividualForm;
 use App\Filament\Clusters\People\Resources\Individuals\Tables\IndividualsTable;
 use App\Models\Individual;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 class IndividualResource extends Resource
 {
@@ -56,5 +58,16 @@ class IndividualResource extends Resource
             'create' => CreateIndividual::route('/create'),
             'edit' => EditIndividual::route('/{record}/edit'),
         ];
+    }
+
+    public static function getRecordRouteBindingEloquentQuery(): Builder
+    {
+        return parent::getRecordRouteBindingEloquentQuery()
+            ->withoutGlobalScopes([SoftDeletingScope::class]);
+    }
+
+    public static function getGloballySearchableAttributes(): array
+    {
+        return ['firstname', 'surname'];
     }
 }

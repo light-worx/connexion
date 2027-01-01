@@ -52,7 +52,9 @@ class ChurchCalendarWidget extends CalendarWidget
     {
         if ($this->record?->id) {
             return Diaryentry::query()
-                ->where('venue_id', $this->record->id)
+                ->with('diarisable')
+                ->where('diarydatetime', '>=', $info->start)
+                ->where('diarydatetime', '<', $info->end)
                 ->get();
         }
 

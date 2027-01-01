@@ -21,6 +21,7 @@ class GroupsTable
                     ->icon(fn (string $state): string => match ($state) {
                         'admin' => 'heroicon-o-chart-bar',
                         'fellowship' => 'heroicon-o-user-group',
+                        'project' => 'heroicon-o-clipboard-document-list',
                         'service' => 'heroicon-o-wrench-screwdriver',
                     }),
             ])

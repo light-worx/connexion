@@ -5,6 +5,7 @@ namespace App\Filament\Clusters\People\Resources\Individuals\Pages;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
 use App\Filament\Clusters\People\Resources\Individuals\IndividualResource;
+use Filament\Actions\RestoreAction;
 
 class EditIndividual extends EditRecord
 {
@@ -13,6 +14,7 @@ class EditIndividual extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            RestoreAction::make(),
             DeleteAction::make(),
         ];
     }
@@ -22,9 +24,7 @@ class EditIndividual extends EditRecord
         if (! auth()->user()->can('Manage:Giving')) {
             unset($data['giving']);
         }
-
         unset($data['uid'], $data['app']);
-
         return $data;
     }
 }

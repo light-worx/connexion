@@ -7,6 +7,7 @@ use Lightworx\FilamentReports\Reports\BaseReport;
 use Lightworx\FilamentReports\Reports\Concerns\HasSections;
 use Lightworx\FilamentReports\Reports\Concerns\HasTables;
 use App\Models\Group;
+use Illuminate\Support\Facades\Gate;
 
 class GroupReport extends BaseReport
 {
@@ -22,10 +23,14 @@ class GroupReport extends BaseReport
 
     public static function routes(): void
     {
-        Route::get('/admin/people/reports/groups/{id}', function ($groupId) {
-            $group = Group::with('groupmembers')->findOrFail($groupId);
-            return (new static())->setGroup($group)->handle();
-        })->name('reports.group');
+        Route::middleware(['web', 'auth'])
+            ->get('/admin/people/reports/groups/{id}', function ($groupId) {
+                $group = Group::with([
+                    'groupmembers' => fn ($q) => $q->whereHas('individual')->with('individual'),
+                ])->findOrFail($groupId);
+                Gate::authorize('view', $group);
+                return (new static())->setGroup($group)->handle();
+            })->name('reports.group');
     }
 
     public function setGroup($group): static
