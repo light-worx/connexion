@@ -161,7 +161,7 @@ function buildText(sl) {
       text.append(p);
     });
     if (sl.runs) text.classList.add('prayer');
-  }  else {
+  } else {
     lines.forEach((l, i) => {
       const d = document.createElement('span'); d.className = 'line';
       d.textContent = l || '\u00a0'; text.append(d);

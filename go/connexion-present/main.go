@@ -31,6 +31,9 @@ type Config struct {
 
 	// Optional. Full path to Chrome/Chromium/Edge if it isn't found automatically.
 	Browser string `json:"browser,omitempty"`
+	// Optional. Lets the control page add, move and remove items in the service. Must match
+	// presentation_write_token in Connexion. Leave out to keep the app read-only.
+	WriteToken string `json:"write_token,omitempty"`
 	// Optional. Seconds between checks for changes to today's services (default 20; 0 = only at start and on "Sync now").
 	AutoSyncSeconds *int `json:"auto_sync_seconds,omitempty"`
 	// Optional. "x,y" of the projector screen if the control page can't work it out, e.g. "1920,0".
@@ -80,6 +83,12 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", app.page("web/control.html"))
 	mux.HandleFunc("GET /output", app.page("web/output.html"))
+	mux.HandleFunc("GET /stage", app.page("web/stage.html"))
+	mux.HandleFunc("GET /api/edit/search", app.handleEditSearch)
+	mux.HandleFunc("GET /api/edit/bible", app.handleEditBible)
+	mux.HandleFunc("POST /api/edit/add", app.handleEditAdd)
+	mux.HandleFunc("POST /api/edit/move", app.handleEditMove)
+	mux.HandleFunc("POST /api/edit/remove", app.handleEditRemove)
 	mux.HandleFunc("GET /media/{name}", app.handleMedia)
 	mux.HandleFunc("GET /api/events", app.hub.serveEvents)
 	mux.HandleFunc("GET /api/state", app.handleState)

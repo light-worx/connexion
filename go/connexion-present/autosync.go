@@ -42,6 +42,7 @@ type ListedService struct {
 type SyncState struct {
 	Online  bool            `json:"online"`
 	Busy    bool            `json:"busy"`
+	CanEdit bool            `json:"can_edit"`
 	Problem string          `json:"problem,omitempty"`
 	Today   []ListedService `json:"today"`
 	Note    string          `json:"note,omitempty"`
@@ -68,6 +69,7 @@ func (a *App) startAutoSync() {
 	if a.cfg.AutoSyncSeconds != nil {
 		secs = *a.cfg.AutoSyncSeconds
 	}
+	a.setState(func(s *SyncState) { s.CanEdit = a.editEnabled() })
 	go func() {
 		a.refresh(false)
 		if secs <= 0 {

@@ -88,11 +88,6 @@ class SlideBuilder
                     $title  = trim((string) $si->title);
                     $slides = $this->bibleSlides($title, $versions->get($si->content_id) ?? $default);
                     break;
-
-                case 'reading': // the "Bible reading" item; the reference is in the subtitle
-                    $ref    = trim((string) $si->subtitle);
-                    $slides = $ref !== '' ? $this->bibleSlides($ref, $default) : null;
-                    break;
             }
 
             // Anything we can't turn into slides becomes a simple title slide.

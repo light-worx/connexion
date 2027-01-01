@@ -37,15 +37,15 @@ type Run struct {
 }
 
 type Slide struct {
-	ID     string    `json:"id"`
-	Kind   string    `json:"kind"` // text | title | media
-	Flow   string    `json:"flow,omitempty"`
-	Label  string    `json:"label"`
-	Ref    string    `json:"ref,omitempty"`
-	Lines  []string  `json:"lines"`
-	Verses []Verse   `json:"verses,omitempty"`
-	Media  *MediaRef `json:"media,omitempty"`
-	Runs   [][]Run   `json:"runs,omitempty"`
+	ID           string    `json:"id"`
+	Kind         string    `json:"kind"` // text | title | media
+	Flow         string    `json:"flow,omitempty"`
+	Label        string    `json:"label"`
+	Ref          string    `json:"ref,omitempty"`
+	Lines        []string  `json:"lines"`
+	Verses       []Verse   `json:"verses,omitempty"`
+	Media        *MediaRef `json:"media,omitempty"`
+	Runs         [][]Run   `json:"runs,omitempty"`
 	Translations []string  `json:"translations,omitempty"`
 }
 

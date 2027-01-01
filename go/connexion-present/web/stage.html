@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stage display</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: hidden; cursor: none;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #wrap { height: 100%; display: grid; grid-template-rows: auto 1fr auto; padding: 2.2vh 3vw; gap: 1.6vh; }
+
+  #head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 4.5vh;
+    font-size: 2.6vh; color: #9aa4b2; }
+  #where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #pill { background: #b3261e; color: #fff; padding: .2em .8em; border-radius: 99px; font-size: 2.2vh; font-weight: 700;
+    letter-spacing: .06em; flex: none; }
+  #pill[hidden] { display: none; }
+
+  #main { min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  #text { width: 100%; text-align: center; font-weight: 600; line-height: 1.22; }
+  #text p { margin: 0 0 .5em; }
+  #text p:last-child { margin-bottom: 0; }
+  #text .n { color: #9aa4b2; font-size: .6em; margin-right: .4em; vertical-align: .25em; }
+  #text.note { color: #9aa4b2; font-weight: 400; }
+
+  #next { border-top: 2px solid #2b3340; padding-top: 1.6vh; display: flex; gap: 1.2vw; align-items: baseline; min-height: 9vh; }
+  #next .tag { color: #6ea8fe; font-weight: 700; letter-spacing: .08em; font-size: 2.2vh; flex: none; }
+  #next .line { font-size: 4.2vh; color: #d7dde6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #next .line.muted { color: #6b7686; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="head"><span id="where"></span><span id="pill" hidden>SCREEN BLANK</span></div>
+  <div id="main"><div id="text"></div></div>
+  <div id="next"><span class="tag">NEXT</span><span class="line" id="nextLine"></span></div>
+</div>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+let state = null;
+
+// What the next slide starts with: the next one in this item, or the first of the next item.
+function nextOf(s) {
+  const items = s.bundle.items;
+  const it = items[s.item];
+  if (it && s.slide + 1 < it.slides.length) return { item: it, slide: it.slides[s.slide + 1], newItem: false };
+  for (let j = s.item + 1; j < items.length; j++) {
+    if (items[j].slides.length) return { item: items[j], slide: items[j].slides[0], newItem: true };
+  }
+  return null;
+}
+
+function firstLine(sl) {
+  if (sl.media) return sl.media.type === 'video' ? 'Video' : 'Image';
+  if (sl.verses && sl.verses.length) return `${sl.verses[0].n} ${sl.verses[0].text}`;
+  const l = (sl.lines || []).find(x => x && x.trim());
+  return l ? l.trim() : (sl.label || '');
+}
+
+function fit(box, outer) {
+  let lo = 12, hi = Math.floor(outer.clientHeight * 0.5), best = lo;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    box.style.fontSize = mid + 'px';
+    if (box.scrollHeight <= outer.clientHeight && box.scrollWidth <= outer.clientWidth) { best = mid; lo = mid + 1; }
+    else hi = mid - 1;
+  }
+  box.style.fontSize = best + 'px';
+}
+
+let shownKey = '';
+function render(s) {
+  state = s;
+  const text = $('#text');
+  const b = s.bundle;
+  if (!b || !b.items[s.item] || !b.items[s.item].slides[s.slide]) {
+    $('#where').textContent = '';
+    $('#pill').hidden = true;
+    text.className = 'note'; text.textContent = 'Waiting for a service';
+    $('#nextLine').textContent = ''; $('#nextLine').className = 'line muted';
+    shownKey = ''; fit(text, $('#main'));
+    return;
+  }
+  const it = b.items[s.item], sl = it.slides[s.slide];
+
+  $('#where').textContent = `${it.title}${sl.label ? ' · ' + sl.label : ''}${sl.ref ? ' · ' + sl.ref : ''}`;
+  $('#pill').hidden = s.mode === 'live';   // the congregation's screen is blank; the stage keeps going
+
+  const key = s.item + ':' + s.slide + ':' + JSON.stringify(sl);
+  if (key !== shownKey) {
+    shownKey = key;
+    text.className = '';
+    text.replaceChildren();
+    if (sl.media) {
+      text.className = 'note';
+      text.textContent = sl.media.type === 'video' ? 'Video' : 'Image';
+    } else if (sl.verses && sl.verses.length) {
+      sl.verses.forEach(v => {
+        const p = document.createElement('p');
+        const n = document.createElement('span'); n.className = 'n'; n.textContent = v.n;
+        p.append(n, document.createTextNode(v.text));
+        text.append(p);
+      });
+    } else {
+      (sl.lines || []).filter(l => l && l.trim()).forEach(l => {
+        const p = document.createElement('p'); p.textContent = l; text.append(p);
+      });
+    }
+    fit(text, $('#main'));
+  }
+
+  const nx = nextOf(s);
+  const nl = $('#nextLine');
+  if (nx) {
+    nl.className = 'line';
+    nl.textContent = (nx.newItem ? nx.item.title + ': ' : '') + firstLine(nx.slide);
+  } else {
+    nl.className = 'line muted';
+    nl.textContent = 'end of service';
+  }
+}
+
+window.addEventListener('resize', () => { shownKey = ''; if (state) render(state); });
+
+// EventSource reconnects by itself; the last slide stays up if the connection drops.
+const es = new EventSource('/api/events');
+es.onmessage = e => render(JSON.parse(e.data));
+</script>
+</body>
+</html>

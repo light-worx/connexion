@@ -112,6 +112,7 @@
   #pane { display: flex; flex-direction: column; gap: .6rem; min-height: 0; border: 0; background: none; }
   .pv { min-height: 0; display: flex; flex-direction: column; gap: .25rem; }
   #pvLive { flex: 1 1 0; }
+  #pvStage { flex: 1 1 0; }
   .pvlabel { flex: none; font-size: .75rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--mute);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #pvLive .pvlabel { color: var(--accent); }
@@ -148,7 +149,7 @@
     #itemsCol { max-height: 30vh; }
     .stage { flex: none; container-type: normal; display: block; }
     .screen { width: 100%; }
-    #pvLive { flex: none; }
+    #pvLive, #pvStage { flex: none; }
   }
 </style>
 </head>
@@ -225,6 +226,10 @@
     <div class="pv" id="pvLive">
       <div class="pvlabel">Live</div>
       <div class="stage"><div class="screen"><iframe id="liveFrame" src="/output" title="Live output"></iframe></div></div>
+    </div>
+    <div class="pv" id="pvStage">
+      <div class="pvlabel">Stage display (musicians and preacher)</div>
+      <div class="stage"><div class="screen"><iframe id="stageFrame" src="/stage" title="Stage display preview"></iframe></div></div>
     </div>
     <div id="showBtns" hidden>
       <span id="showInfo"></span>
@@ -453,7 +458,7 @@ function nextTarget(s) {
 // One small picture per kind of item, in place of the word.
 const ICONS = {
   song: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
-  prayer: '<path d="M12 21c-3-2-5-5-5-9 0-3 2-6 5-8 3 2 5 5 5 8 0 4-2 7-5 9z"/><path d="M12 4v17"/>',
+  prayer: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>',
   bible: '<path d="M2 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H2z"/><path d="M22 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8z"/>',
   image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>',
   video: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 9l5 3-5 3z"/>',
