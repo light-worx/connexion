@@ -12,6 +12,8 @@ use App\Models\Individual;
 use App\Filament\Clusters\Worship\Resources\Services\ServiceResource;
 use App\Models\Service;
 use App\Models\Setitem;
+use App\Presentation\ServicePreview;
+use Filament\Support\Enums\Width;
 
 class EditService extends EditRecord
 {
@@ -33,6 +35,16 @@ class EditService extends EditRecord
             $this->notifyLabel="Office";
         }
         return [
+            Action::make('previewService')
+                ->label('Preview service')
+                ->icon('heroicon-o-play')
+                ->slideOver()
+                ->modalWidth(Width::SevenExtraLarge)
+                ->modalContent(fn () => view('filament.service-preview', [
+                    'items' => app(ServicePreview::class)->build($this->record),
+                ]))
+                ->modalSubmitAction(false)
+                ->modalCancelActionLabel('Close'),
             Action::make('Copy service')
                 ->disabled(function () {
                     $services=setting('services');

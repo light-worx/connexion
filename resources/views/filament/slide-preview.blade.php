@@ -118,6 +118,14 @@
                 });
                 box.append(text);
                 stage.append(box);
+                if (slide.kind === 'media' && slide.media) {
+                    const isVideo = slide.media.type === 'video';
+                    const media = this.el(isVideo ? 'video' : 'img', 'sp-media');
+                    media.src = slide.media.path;
+                    if (isVideo) { media.muted = true; media.preload = 'metadata'; }
+                    else { media.alt = slide.label; }
+                    stage.append(media);
+                }
                 frame.append(stage);
 
                 const caption = this.el('div', 'sp-caption');
@@ -179,6 +187,7 @@
             .sp-text { display: block; width: 100%; text-align: center; font-weight: 600; line-height: 1.22; text-shadow: 0 .04em .1em rgb(0 0 0 / .55); overflow-wrap: break-word; }
             .sp-text.sp-title { font-weight: 700; }
             .sp-text.sp-prayer { font-weight: 400; }
+            .sp-media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
             .sp-all { font-weight: 800; }
             .sp-line { display: block; }
             .sp-para { display: block; margin-bottom: .55em; white-space: pre-line; }
