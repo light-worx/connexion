@@ -79,7 +79,29 @@
   .col { min-height: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 
   /* column 1: running order (titles only). Clicking one shows its first slide. */
-  #itemsCol { overflow-y: auto; }
+  #itemsCol { display: flex; flex-direction: column; }
+  #items { flex: 1; min-height: 0; overflow-y: auto; }
+  #editBar { flex: none; display: flex; gap: .4rem; padding: .45rem; border-bottom: 1px solid var(--line); }
+  #editBar[hidden] { display: none; }
+  #editBar button { flex: 1; padding: .3rem; }
+  #editBar [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
+  .ctl { display: none; justify-content: flex-end; gap: .3rem; padding: .3rem .5rem; border-bottom: 1px solid var(--line); }
+  .ctl button { min-width: 2.6rem; padding: .25rem .5rem; }
+  #itemsCol.editing .ctl { display: flex; }
+  #addDlg { width: min(34rem, 94vw); height: min(36rem, 90dvh); padding: 0; color: var(--text);
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  #addDlg[open] { display: flex; flex-direction: column; }
+  #addDlg::backdrop { background: rgba(0,0,0,.6); }
+  #addDlg .bar { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; padding: .6rem .8rem; border-bottom: 1px solid var(--line); }
+  #addDlg [aria-selected="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
+  #addDlg input[type=search], #refInput { flex: 1; }
+  #findPane, #biblePane { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
+  #findPane[hidden], #biblePane[hidden] { display: none; }
+  #results { flex: 1; overflow-y: auto; }
+  .result { display: flex; gap: .6rem; align-items: center; padding: .45rem .8rem; border-bottom: 1px solid var(--line); }
+  .result span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .result small { display: block; color: var(--mute); }
+  .hint { margin: 0; padding: .6rem .8rem; color: var(--mute); }
   .itemrow { display: flex; width: 100%; align-items: center; gap: .5rem; text-align: left; border: 0; border-bottom: 1px solid var(--line);
     border-radius: 0; background: transparent; padding: .6rem .8rem; }
   .itemrow .ttl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
@@ -212,7 +234,13 @@
 <div id="msg" role="status" aria-live="polite" hidden></div>
 
 <main>
-  <section id="itemsCol" class="col" aria-label="Running order"></section>
+  <section id="itemsCol" class="col" aria-label="Running order">
+    <div id="editBar" hidden>
+      <button id="addBtn" type="button">Add</button>
+      <button id="orderBtn" type="button" aria-pressed="false">Edit order</button>
+    </div>
+    <div id="items"></div>
+  </section>
 
   <section id="slidesCol" class="col" aria-label="Slides">
     <div id="slidesHead">
@@ -251,6 +279,35 @@
   </section>
 </main>
 
+<dialog id="addDlg" aria-label="Add to the service">
+  <div class="bar" role="tablist">
+    <button type="button" role="tab" data-type="song">Song</button>
+    <button type="button" role="tab" data-type="prayer">Prayer</button>
+    <button type="button" role="tab" data-type="bible">Bible</button>
+    <button type="button" role="tab" data-type="media">Media</button>
+    <button type="button" role="tab" data-type="mediagroup">Group</button>
+    <button type="button" id="addClose" style="margin-left:auto">Done</button>
+  </div>
+  <div class="bar">
+    <label><input type="radio" name="pos" value="current" checked> After the current item</label>
+    <label><input type="radio" name="pos" value="end"> At the end</label>
+  </div>
+  <div id="findPane">
+    <div class="bar"><input id="findInput" type="search" placeholder="Search" aria-label="Search"></div>
+    <div id="results" aria-live="polite"></div>
+  </div>
+  <div id="biblePane" hidden>
+    <div class="bar">
+      <input id="refInput" placeholder="John 3:16-21" aria-label="Bible reference">
+      <select id="verSel" aria-label="Bible version"></select>
+      <button type="button" id="refCheck">Check</button>
+      <button type="button" id="refAdd" class="primary" disabled>Add</button>
+    </div>
+    <p id="refOut" class="hint" aria-live="polite"></p>
+  </div>
+  <p id="addStatus" class="hint" role="status"></p>
+</dialog>
+
 <div id="stopped" hidden><div><h1>Connexion Present has stopped</h1><p>You can close this window now (Alt+F4, or Ctrl+W).</p></div></div>
 
 <script>
@@ -263,6 +320,7 @@ function say(t, ok) {
   const m = $('#msg');
   clearTimeout(toastTimer);
   if (!t) { m.hidden = true; return; }
+  $('#addStatus').textContent = t;
   m.textContent = t; m.className = ok ? 'ok' : 'err'; m.hidden = false;
   toastTimer = setTimeout(() => { m.hidden = true; }, ok ? 4000 : 12000);
 }
@@ -279,7 +337,7 @@ const act = (action, item = 0, slide = 0) => post('/api/control', { action, item
 // A clicked button must not keep focus, or the next Space press would "click" it again.
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('button');
-  if (b && !b.closest('#menu')) b.blur();
+  if (b && !b.closest('#menu, #addDlg')) b.blur();
 });
 
 // ── menu ────────────────────────────────────────────────────────────────────
@@ -380,7 +438,7 @@ $('#bSlideshow').addEventListener('click', () =>
   act(state && state.slideshow && state.slideshow.running ? 'slideshow_pause' : 'slideshow_play'));
 
 document.addEventListener('keydown', e => {
-  if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  if ($('#addDlg').open || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   const k = e.key;
   if (k === 'Escape') { closeMenu(); return; }
   if (['ArrowRight', 'PageDown', ' '].includes(k)) { e.preventDefault(); act('next'); }
@@ -486,7 +544,7 @@ function slideSummary(sl) {
 }
 
 function buildItems(b) {
-  const col = $('#itemsCol');
+  const col = $('#items');
   const top = col.scrollTop;
   setTimeout(() => { col.scrollTop = top; }, 0);
   col.replaceChildren();
@@ -497,7 +555,22 @@ function buildItems(b) {
     btn.append(ttl, meta);
     // Choosing an item shows its first slide (the output stays blank if it is blanked).
     btn.addEventListener('click', () => act('goto', i, 0));
-    col.append(btn);
+    const ctl = document.createElement('div'); ctl.className = 'ctl';
+    const tool = (text, label, off, fn) => {
+      const t = document.createElement('button'); t.type = 'button'; t.textContent = text;
+      t.title = label; t.setAttribute('aria-label', `${label}: ${it.title}`); t.disabled = off;
+      t.addEventListener('click', () => fn(t));
+      ctl.append(t);
+    };
+    tool('\u25B2', 'Move up', i === 0, () => edit('move', { item: it.id, after: i > 1 ? b.items[i - 2].id : 0 }));
+    tool('\u25BC', 'Move down', i === b.items.length - 1, () => edit('move', { item: it.id, after: b.items[i + 1].id }));
+    let armed;
+    tool('\u2715', 'Remove', false, t => {
+      if (armed) { clearTimeout(armed); edit('remove', { item: it.id }); return; }
+      t.textContent = 'Remove?'; t.classList.add('danger', 'armed');
+      armed = setTimeout(() => { armed = 0; t.textContent = '\u2715'; t.classList.remove('danger', 'armed'); }, 4000);
+    });
+    col.append(btn, ctl);
   });
 }
 
@@ -542,6 +615,7 @@ function render(s) {
 
   renderSync(s);
   const b = s.bundle;
+  renderEditing(s);
   if (!b) { if (menu.hidden && !window.__menuShownOnce) { window.__menuShownOnce = true; openMenu(); } return; }
 
   $('#svcTitle').textContent = `${b.service.date} ${b.service.time}` + (b.service.series ? ` · ${b.service.series}` : '');
@@ -550,6 +624,14 @@ function render(s) {
     : s.source === 'cache' ? 'Using the copy saved on this computer' : 'Up to date with Connexion';
   $('#svcMeta').textContent = (b.service.reading ? b.service.reading + '. ' : '') + status;
   $('#svcMeta').classList.toggle('warn', !!sy.problem);
+
+  if (!b.items.length) {                 // an empty service, e.g. the last item was removed
+    $('#items').replaceChildren(); $('#slides').replaceChildren();
+    $('#slidesTitle').textContent = 'No items';
+    $('#mediaBtns').hidden = $('#showBtns').hidden = true;
+    itemsHash = slidesKey = '';
+    return;
+  }
 
   if (b.hash !== itemsHash) { buildItems(b); itemsHash = b.hash; }
   document.querySelectorAll('.itemrow').forEach(el => el.classList.toggle('current', +el.dataset.i === s.item));
@@ -589,6 +671,116 @@ function render(s) {
     $('#bSlideshow').textContent = s.slideshow && s.slideshow.running ? 'Pause slideshow' : 'Play slideshow';
   }
 }
+
+// ── editing the running order (saved in Connexion) ──────────────────────────
+const dlg = $('#addDlg');
+let editBusy = false, addAfter = -1, addService = 0, addType = 'song', findSeq = 0, findTimer, refSeq = 0;
+
+function renderEditing(s) {
+  // The server only accepts edits from the computer it runs on.
+  const can = !!(s.sync && s.sync.can_edit && s.bundle) && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  $('#editBar').hidden = !can;
+  if (!can) $('#itemsCol').classList.remove('editing');
+  if (dlg.open && (!can || s.bundle.service.id !== addService)) {
+    dlg.close(); say('The service on screen changed, so adding was closed', false);
+  }
+}
+
+async function edit(action, body) {
+  if (editBusy) return false;
+  editBusy = true;
+  say('Saving…', true);
+  const r = await post('/api/edit/' + action, body);
+  editBusy = false;
+  if (r) say(r.note, !r.warn);
+  return r;
+}
+
+async function addItem(body) {
+  const atCurrent = document.querySelector('input[name=pos]:checked').value === 'current';
+  const r = await edit('add', { ...body, after: atCurrent ? addAfter : -1 });
+  if (r && atCurrent && r.id) addAfter = r.id;     // keeps several additions in order
+}
+
+async function getJSON(url) {
+  try { return await (await fetch(url)).json(); }
+  catch { return { ok: false, error: 'Lost contact with Connexion Present on this computer' }; }
+}
+const search = (type, q) => getJSON('/api/edit/search?' + new URLSearchParams({ type, q }));
+const hint = text => { const p = document.createElement('p'); p.className = 'hint'; p.textContent = text; return p; };
+
+async function find() {
+  const seq = ++findSeq, box = $('#results');
+  box.replaceChildren(hint('Searching…'));
+  const d = await search(addType, $('#findInput').value.trim());
+  if (seq !== findSeq) return;                     // a newer search has started
+  if (!d.results) { box.replaceChildren(hint(d.error || d.message || 'Search failed')); return; }
+  box.replaceChildren(...d.results.map(x => {
+    const row = document.createElement('div'); row.className = 'result';
+    const name = document.createElement('span'); name.textContent = x.title;
+    const sub = document.createElement('small'); sub.textContent = x.subtitle || ''; name.append(sub);
+    const add = document.createElement('button'); add.type = 'button'; add.textContent = 'Add';
+    add.setAttribute('aria-label', 'Add ' + x.title);
+    const type = addType;
+    add.addEventListener('click', () => addItem({ type, content_id: x.id }));
+    row.append(name, add);
+    return row;
+  }));
+  if (!d.results.length) box.append(hint('Nothing found'));
+  if (d.results.length === 25) box.append(hint('Showing the first 25. Type to narrow the list.'));
+}
+
+function resetCheck() { refSeq++; $('#refAdd').disabled = true; $('#refOut').textContent = ''; }
+
+async function loadVersions() {
+  const d = await search('bibleversion', '');
+  const sel = $('#verSel');
+  sel.replaceChildren(...(d.results || []).map(v => new Option(v.title, v.id, v.default, v.default)));
+  resetCheck();
+  if (!sel.length) $('#refOut').textContent = d.error || 'No Bible version with imported text in Connexion';
+}
+
+async function checkRef() {
+  resetCheck();
+  const seq = refSeq;
+  const d = await getJSON('/api/edit/bible?' + new URLSearchParams({ ref: $('#refInput').value.trim(), version: $('#verSel').value }));
+  if (seq !== refSeq) return;
+  $('#refOut').textContent = d.ok ? `${d.label} (${d.slides} slide${d.slides === 1 ? '' : 's'}): ${d.preview}` : d.message || d.error;
+  $('#refAdd').disabled = !d.ok;
+}
+
+function showTab(type) {
+  addType = type;
+  dlg.querySelectorAll('[role=tab]').forEach(t => t.setAttribute('aria-selected', t.dataset.type === type));
+  const bible = type === 'bible';
+  $('#biblePane').hidden = !bible; $('#findPane').hidden = bible;
+  clearTimeout(findTimer); findSeq++;
+  $('#addStatus').textContent = '';
+  if (bible) { loadVersions(); $('#refInput').focus(); }
+  else { $('#findInput').value = ''; find(); $('#findInput').focus(); }
+}
+
+$('#addBtn').addEventListener('click', () => {
+  const b = state.bundle;
+  addService = b.service.id;
+  addAfter = b.items[state.item] ? b.items[state.item].id : -1;
+  closeMenu();
+  dlg.showModal();
+  showTab(addType);
+});
+$('#addClose').addEventListener('click', () => dlg.close());
+dlg.querySelectorAll('[role=tab]').forEach(t => t.addEventListener('click', () => showTab(t.dataset.type)));
+$('#findInput').addEventListener('input', () => { clearTimeout(findTimer); findSeq++; findTimer = setTimeout(find, 300); });
+$('#refInput').addEventListener('input', resetCheck);
+$('#verSel').addEventListener('change', resetCheck);
+$('#refInput').addEventListener('keydown', e => { if (e.key === 'Enter') checkRef(); });
+$('#refCheck').addEventListener('click', checkRef);
+$('#refAdd').addEventListener('click', () =>
+  addItem({ type: 'bible', content_id: +$('#verSel').value, title: $('#refInput').value.trim() }));
+$('#orderBtn').addEventListener('click', () => {
+  const on = $('#itemsCol').classList.toggle('editing');
+  $('#orderBtn').setAttribute('aria-pressed', on);
+});
 
 // ── Projector: Connexion Present opens a full-screen browser window itself ──
 let screens = null, details = null;

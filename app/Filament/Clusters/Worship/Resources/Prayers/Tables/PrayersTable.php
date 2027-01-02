@@ -22,6 +22,7 @@ class PrayersTable
                     ->searchable()
                     ->label('Subject')
             ])
+            ->defaultSort('title')
             ->filters([
                 //
             ])

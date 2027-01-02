@@ -34,4 +34,9 @@ class Setitem extends Model
         return $this->belongsTo(Prayer::class, 'content_id');
     }
 
+    public function songVersion(): BelongsTo
+    {
+        return $this->belongsTo(SongVersion::class);
+    }
+
 }

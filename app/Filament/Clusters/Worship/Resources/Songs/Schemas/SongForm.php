@@ -136,6 +136,7 @@ class SongForm
                                     ]),
                             ]),
                     ]),
+                    SongVersionsTab::make(),
                     Tab::make('Media')->schema([
                         TextInput::make('audio')
                             ->suffixAction(MediaAction::make('playAudio')

@@ -11,14 +11,12 @@ class HouseholdForm
     {
         return $schema
             ->components([
-                TextInput::make('addressee')
-                    ->required(),
+                TextInput::make('surname')->required(),
                 TextInput::make('address1'),
                 TextInput::make('address2'),
                 TextInput::make('address3'),
                 TextInput::make('homephone')
                     ->tel(),
-                TextInput::make('sortsurname'),
                 TextInput::make('householdcell')
                     ->numeric(),
                 TextInput::make('latitude')

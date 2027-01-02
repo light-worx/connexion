@@ -14,9 +14,9 @@ class HouseholdsTable
     {
         return $table
             ->columns([
-                TextColumn::make('addressee')
-                    ->label('Household')
-                    ->searchable(),
+                TextColumn::make('surname')->searchable()->sortable(),
+                TextColumn::make('address1')->label('Address')->searchable(),
+                TextColumn::make('individuals_count')->counts('individuals')->label('People'),
             ])
             ->filters([
                 //
@@ -25,9 +25,6 @@ class HouseholdsTable
                 EditAction::make(),
             ])
             ->toolbarActions([
-                BulkActionGroup::make([
-                    DeleteBulkAction::make(),
-                ]),
             ]);
     }
 }

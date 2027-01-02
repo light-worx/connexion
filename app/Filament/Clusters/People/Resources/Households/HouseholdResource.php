@@ -23,7 +23,7 @@ class HouseholdResource extends Resource
 
     protected static ?string $cluster = PeopleCluster::class;
 
-    protected static ?string $recordTitleAttribute = 'addressee';
+    protected static ?string $recordTitleAttribute = 'surname';
 
     public static function canAccess(): bool
     {

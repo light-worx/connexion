@@ -172,6 +172,7 @@ class ServiceForm
                                                 ? BibleVersion::where('is_default', true)->value('id')
                                                 : null);
                                             $set('subtitle', null);
+                                            $set('song_version_id', null);
                                             if ($state === 'sermon') {
                                                 $set('subtitle', 'Michael Bishop');
                                             }
@@ -194,8 +195,10 @@ class ServiceForm
                                             if ($get('content_type') === 'song' && $state) {
                                                 $song = Song::find($state);
                                                 $set('subtitle', $song?->firstline);
+                                                $set('song_version_id', null);
                                             }
                                         }),
+                                    SongVersionSelect::make(),
                                     // Media groups: choose, create or edit (including the images and clips in it)
                                     MediaGroupResource::picker('content_id')
                                         ->visible(fn (Get $get) => $get('content_type') === 'mediagroup'),
@@ -221,6 +224,7 @@ class ServiceForm
                                         'content_type' => $data['content_type'],
                                         'title' => $title,
                                         'content_id' => $data['content_id'] ?? null,
+                                        'song_version_id' => ($data['content_type'] ?? null) === 'song' ? ($data['song_version_id'] ?? null) : null,
                                         'subtitle' => $data['subtitle'] ?? null,
                                         'sort_order' => Setitem::where('service_id', $data['service_id'])->count(),
                                     ]);
@@ -265,7 +269,9 @@ class ServiceForm
                                             switch ($record->content_type) {
                                                 case 'song':
                                                     $song = Song::find($record->content_id);
-                                                    return $song ? $song->title : 'Unknown song';
+                                                    return $song
+                                                        ? $song->title.($record->songVersion ? " ({$record->songVersion->name})" : '')
+                                                        : 'Unknown song';
                                                 case 'prayer':
                                                     $prayer = Prayer::find($record->content_id);
                                                     return $prayer ? $prayer->title : 'Unknown liturgy';
@@ -334,6 +340,7 @@ class ServiceForm
                                             'content_id' => $setitem->content_id,
                                             'title' => $setitem->title,
                                             'subtitle' => $setitem->subtitle,
+                                            'song_version_id' => $setitem->song_version_id,
                                         ];
                                     })
                                     ->schema([
@@ -341,7 +348,10 @@ class ServiceForm
                                             ->label('Type')
                                             ->options(self::itemTypes())
                                             ->live()
-                                            ->afterStateUpdated(fn (Set $set) => $set('content_id', null)),
+                                            ->afterStateUpdated(function (Set $set) { 
+                                                $set('song_version_id', null);
+                                                $set('content_id', null); 
+                                            }),
 
                                         Select::make('content_id')
                                             ->label('Select content')
@@ -353,8 +363,10 @@ class ServiceForm
                                                 if ($get('content_type') == 'song' && $state) {
                                                     $song = Song::find($state);
                                                     $set('subtitle', $song->firstline ?? '');
+                                                    $set('song_version_id', null);
                                                 }
                                             }),
+                                        SongVersionSelect::make(),
                                         MediaGroupResource::picker('content_id')
                                             ->visible(fn (Get $get) => $get('content_type') === 'mediagroup'),
                                         TextInput::make('title')

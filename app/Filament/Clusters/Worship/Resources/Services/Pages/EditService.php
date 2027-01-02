@@ -107,6 +107,7 @@ class EditService extends EditRecord
                 'content_id' => $item->content_id,
                 'content_type' => $item->content_type,
                 'sort_order' => $item->sort_order,
+                'song_version_id' => $item->song_version_id,
                 'title' => $item->title,
                 'subtitle' => $item->subtitle
             ]);

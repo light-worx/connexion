@@ -34,4 +34,9 @@ class Song extends Model
             ? Carbon::parse($service->servicedate)->diffForHumans()
             : null;
     }
+
+    public function versions(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(SongVersion::class)->orderBy('name');
+    }
 }

@@ -8,6 +8,7 @@ use App\Models\MediaGroup;
 use App\Models\Prayer;
 use App\Models\Service;
 use App\Models\Song;
+use App\Models\SongVersion;
 use App\Presentation\Bible\BibleText;
 
 class SlideBuilder
@@ -25,6 +26,8 @@ class SlideBuilder
         $setitems = $service->setitems;
 
         $songs = Song::whereIn('id', $setitems->where('content_type', 'song')->pluck('content_id'))
+            ->get()->keyBy('id');
+        $songVersions = SongVersion::whereIn('id', $setitems->pluck('song_version_id')->filter())
             ->get()->keyBy('id');
         $prayers = Prayer::whereIn('id', $setitems->where('content_type', 'prayer')->pluck('content_id'))
             ->get()->keyBy('id');
@@ -47,6 +50,10 @@ class SlideBuilder
             switch ($si->content_type) {
                 case 'song':
                     if ($song = $songs->get($si->content_id)) {
+                        $version = $songVersions->get($si->song_version_id);
+                        if ($version && $version->song_id == $song->id) {
+                            $song = $version->applyTo($song);
+                        }
                         $title  = $song->title;
                         $slides = $this->songSlides($song);
                     }
@@ -107,7 +114,7 @@ class SlideBuilder
                 'type'     => $si->content_type ?: 'other',
                 'title'    => $title,
                 'subtitle' => $si->subtitle,
-                'source'   => ['type' => $si->content_type, 'id' => $si->content_id],
+                'source' => ['type' => $si->content_type, 'id' => $si->content_id, 'version' => $si->song_version_id],
                 'slides'   => $slides,
             ];
             if ($slideshow) {

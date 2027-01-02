@@ -20,9 +20,11 @@ class PrayerResource extends Resource
 {
     protected static ?string $model = Prayer::class;
 
-    protected static ?int $navigationSort = 3;
+    protected static ?string $modelLabel = 'Liturgy';
+    
+    protected static ?string $pluralModelLabel = 'liturgy';
 
-    protected static ?string $modelLabel = 'liturgy';
+    protected static ?int $navigationSort = 3;
 
     protected static string | UnitEnum | null $navigationGroup = 'Service planning';
 
@@ -31,6 +33,8 @@ class PrayerResource extends Resource
     protected static ?string $cluster = WorshipCluster::class;
 
     protected static ?string $recordTitleAttribute = 'title';
+
+    protected static ?string $navigationLabel = 'Liturgy';
 
     public static function canAccess(): bool
     {
