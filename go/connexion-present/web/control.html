@@ -96,9 +96,14 @@
   #editBar[hidden] { display: none; }
   #editBar button { flex: 1; padding: .3rem; }
   #editBar [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
-  .ctl { display: none; justify-content: flex-end; gap: .3rem; padding: .3rem .5rem; border-bottom: 1px solid var(--line); }
-  .ctl button { min-width: 2.6rem; padding: .25rem .5rem; }
-  #itemsCol.editing .ctl { display: flex; }
+  .rowwrap { display: flex; }
+  .rowwrap .itemrow { flex: 1; min-width: 0; }
+  .del { display: none; flex: none; border-width: 0 0 1px; border-radius: 0; padding: .25rem .6rem; }
+  #itemsCol.editing .del { display: block; }
+  #itemsCol.editing .itemrow { cursor: grab; }
+  .rowwrap.dragging { opacity: .4; }
+  .rowwrap.drop-before { box-shadow: 0 -3px 0 var(--accent); position: relative; }
+  .rowwrap.drop-after { box-shadow: 0 3px 0 var(--accent); position: relative; }
   #addDlg { width: min(34rem, 94vw); height: min(36rem, 90dvh); padding: 0; color: var(--text);
     background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
   #addDlg[open] { display: flex; flex-direction: column; }
@@ -595,22 +600,24 @@ function buildItems(b) {
     btn.append(ttl, meta);
     // Choosing an item shows its first slide (the output stays blank if it is blanked).
     btn.addEventListener('click', () => act('goto', i, 0));
-    const ctl = document.createElement('div'); ctl.className = 'ctl';
-    const tool = (text, label, off, fn) => {
-      const t = document.createElement('button'); t.type = 'button'; t.textContent = text;
-      t.title = label; t.setAttribute('aria-label', `${label}: ${it.title}`); t.disabled = off;
-      t.addEventListener('click', () => fn(t));
-      ctl.append(t);
-    };
-    tool('\u25B2', 'Move up', i === 0, () => edit('move', { item: it.id, after: i > 1 ? b.items[i - 2].id : 0 }));
-    tool('\u25BC', 'Move down', i === b.items.length - 1, () => edit('move', { item: it.id, after: b.items[i + 1].id }));
+    const wrap = document.createElement('div'); wrap.className = 'rowwrap';
+    wrap.dataset.id = it.id;
+    wrap.draggable = $('#itemsCol').classList.contains('editing');
+    const del = document.createElement('button'); del.type = 'button'; del.className = 'del';
+    del.textContent = '\u2715'; del.title = 'Remove'; del.setAttribute('aria-label', `Remove: ${it.title}`);
     let armed;
-    tool('\u2715', 'Remove', false, t => {
+    del.addEventListener('click', () => {
       if (armed) { clearTimeout(armed); edit('remove', { item: it.id }); return; }
-      t.textContent = 'Remove?'; t.classList.add('danger', 'armed');
-      armed = setTimeout(() => { armed = 0; t.textContent = '\u2715'; t.classList.remove('danger', 'armed'); }, 4000);
+      del.textContent = 'Remove?'; del.classList.add('danger', 'armed');
+      armed = setTimeout(() => { armed = 0; del.textContent = '\u2715'; del.classList.remove('danger', 'armed'); }, 4000);
     });
-    col.append(btn, ctl);
+    btn.addEventListener('keydown', e => {             // keyboard alternative to dragging
+      if (!e.altKey || !wrap.draggable || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+      e.preventDefault();
+      moveItem(it.id, e.key === 'ArrowUp' ? i - 1 : i + 1);
+    });
+    wrap.append(btn, del);
+    col.append(wrap);
   });
 }
 
@@ -792,7 +799,7 @@ function renderEditing(s) {
   // The server only accepts edits from the computer it runs on.
   const can = !!(s.sync && s.sync.can_edit && s.bundle) && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   $('#editBar').hidden = !can;
-  if (!can) $('#itemsCol').classList.remove('editing');
+  if (!can) setEditing(false);
   if (dlg.open && (!can || s.bundle.service.id !== addService)) {
     dlg.close(); say('The service on screen changed, so adding was closed', false);
   }
@@ -889,9 +896,64 @@ $('#refInput').addEventListener('keydown', e => { if (e.key === 'Enter') checkRe
 $('#refCheck').addEventListener('click', checkRef);
 $('#refAdd').addEventListener('click', () =>
   addItem({ type: 'bible', content_id: +$('#verSel').value, title: $('#refInput').value.trim() }));
-$('#orderBtn').addEventListener('click', () => {
-  const on = $('#itemsCol').classList.toggle('editing');
+function setEditing(on) {
+  $('#itemsCol').classList.toggle('editing', on);
   $('#orderBtn').setAttribute('aria-pressed', on);
+  $('#orderBtn').textContent = on ? 'Done' : 'Edit order';
+  document.querySelectorAll('.rowwrap').forEach(w => { w.draggable = on; });
+}
+$('#orderBtn').addEventListener('click', () => setEditing(!$('#itemsCol').classList.contains('editing')));
+
+// Moves an item so that it ends up at position "to" in the list.
+function moveItem(id, to) {
+  const ids = state.bundle.items.map(x => x.id);
+  const from = ids.indexOf(id);
+  if (from < 0 || to < 0 || to >= ids.length || to === from) return;
+  ids.splice(from, 1);
+  edit('move', { item: id, after: to > 0 ? ids[to - 1] : 0 });
+}
+
+let dragId = 0;
+const list = $('#items');
+const clearMarks = () => list.querySelectorAll('.drop-before, .drop-after').forEach(w => w.classList.remove('drop-before', 'drop-after'));
+// The row under the pointer, and whether the drop would go below it.
+function dropSpot(y) {
+  const rows = [...list.children];
+  const row = rows.find(w => y < w.getBoundingClientRect().bottom) || rows[rows.length - 1];
+  if (!row) return null;
+  const r = row.getBoundingClientRect();
+  return { row, below: y > r.top + r.height / 2 };
+}
+list.addEventListener('dragstart', e => {
+  const w = e.target.closest('.rowwrap');
+  if (!w) return;
+  dragId = +w.dataset.id;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', w.dataset.id);
+  w.classList.add('dragging');
+});
+list.addEventListener('dragover', e => {
+  const spot = dragId && dropSpot(e.clientY);
+  if (!spot) return;
+  e.preventDefault();
+  clearMarks();
+  spot.row.classList.add(spot.below ? 'drop-after' : 'drop-before');
+});
+list.addEventListener('dragleave', e => { if (!list.contains(e.relatedTarget)) clearMarks(); });
+list.addEventListener('drop', e => {
+  const spot = dragId && dropSpot(e.clientY);
+  if (!spot) return;
+  e.preventDefault();
+  const ids = state.bundle.items.map(x => x.id);
+  const from = ids.indexOf(dragId);
+  let to = ids.indexOf(+spot.row.dataset.id) + (spot.below ? 1 : 0);
+  if (from >= 0 && from < to) to--;          // taking it out shifts the later rows up
+  moveItem(dragId, to);
+  clearMarks();
+});
+list.addEventListener('dragend', e => {
+  dragId = 0; clearMarks();
+  e.target.classList.remove('dragging');
 });
 
 // ── Projector: Connexion Present opens a full-screen browser window itself ──

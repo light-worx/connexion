@@ -26,7 +26,7 @@ class Pastoralnote extends Model
         if ($this->pastoralnotable_type=="individual"){
             return $this->pastoralnotable->surname;
         } elseif ($this->pastoralnotable_type=="household"){
-            return $this->pastoralnotable->addressee;
+            return $this->pastoralnotable->name;
         } else {
             return "Pastoral case";
         }

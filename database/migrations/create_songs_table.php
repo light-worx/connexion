@@ -25,6 +25,7 @@ return new class extends Migration
             $table->string('firstline', 255)->nullable();
             $table->string('verseorder', 191)->nullable();
             $table->string('tune', 191)->nullable();
+            $table->boolean('mark_end')->default(false);
             $table->timestamp('created_at')->nullable();
             $table->timestamp('updated_at')->nullable();
         });
