@@ -27,4 +27,14 @@ class EditIndividual extends EditRecord
         unset($data['uid'], $data['app']);
         return $data;
     }
+
+    public function getTitle(): string
+    {
+        return $this->record->fullname;
+    }
+
+    public function getSubheading(): ?string
+    {
+        return $this->record->lastseen ? 'Last seen ' . $this->record->lastseen : null;
+    }
 }

@@ -21,7 +21,9 @@ use Illuminate\Support\HtmlString;
 use Filament\Notifications\Notification;
 use App\Jobs\SendSMS;
 use App\Mail\ChurchMail;
+use App\Mail\RosterMail;
 use App\Models\Video;
+use App\Reports\RosterReport;
 use App\Services\BulksmsService;
 use Filament\Actions\ActionGroup;
 use Filament\Infolists\Components\TextEntry;
@@ -160,86 +162,55 @@ class ManageRoster extends Page implements HasForms
         }
     }
     
-    public function sendRosterEmails($firstday)
+    public function sendRosterEmails($firstday): void
     {
-        $firstday = date('Y-m-d', strtotime($firstday));
-        $nextmonth = date('Y-m-t', strtotime($firstday. ' + 1 month'));
-        //$repcontroller=new ReportsController();
-        $makepdf=$repcontroller->roster($this->record->id,date('Y',strtotime($firstday)),date('n',strtotime($firstday)),2,'F');
-        $groups = Rostergroup::with('group.individuals')->where('roster_id',$this->record->id)->get();
-        $rost = Roster::find($this->record->id);
-        $indivs = array();
-        foreach ($groups as $group){
-            if (isset($group->group)){
-                foreach ($group->group->individuals as $member){
-                    if (!isset($indivs[$member->id])){
-                        $indivs[$member->id]=array();
-                    }
-                    $indivs[$member->id][]=['group_id'=>$group->group->id,'groupname'=>$group->group->groupname,'videos'=>$group->videos];
-                }
-            }
-        }
-        $emailcount=0;
-        $rostertitle=date('F',strtotime($firstday)) . " and " . date('F Y',strtotime($nextmonth));
-        foreach ($indivs as $id=>$indiv){
-            $person = Individual::find($id);
-            $message = "Thank you so much for your willingness to serve at WMC. Attached is the service roster for " . $rostertitle . ".\n";
-            foreach ($indiv as $group){
-                $message.="\n**" . $group['groupname'] . "**\n\n";
-                $message.="If you are not able to serve on any given day, please contact one of the other members of the team below and arrange to swap duties:\n\n";
-                $team = Group::with('individuals')->where('id',$group['group_id'])->first();
-                foreach ($team->individuals as $tm){
-                    if ($tm->id <> $id){
-                        $message.=$tm->firstname . " " . $tm->surname . " (" . $tm->cellphone . ")\n\n";
-                    }
-                }
-                if ($group['videos']) {
-                    $videos=Video::whereIn('id',json_decode($group['videos']))->get();
-                    if (count($videos)>1){
-                        $add="s";
-                    } else {
-                        $add="";
-                    }
-                    $message.="\nIf you are new to the team, or have not seen it yet, have a look at the following training video" . $add . " we have prepared for this team. We hope this is helpful - please share any feedback you may have to help us improve!\n\n";
-                    foreach ($videos as $video) {
-                        $message.="* [" . $video->title . "](" . $video->url . ")\n";
-                    }
-                }
-            }
-            $message.="\nMay God bless you as you serve him here. Thank you!";
-            $data=array();
-            $data['body'] = $message;
-            $data['subject'] = $rostertitle . " Roster: " . $rost->roster;
-            $data['firstname'] = $person->firstname;
-            $data['url'] = "https://westvillemethodist.co.za";
-            $data['firstname'] = $person->firstname;
-            $data['attachdata']=base64_encode($makepdf);
-            $data['attachname']=str_replace(" ","_",$data['subject']) . ".pdf";
-            $emailcount++;
-            Mail::to($person->email)->queue(new ChurchMail($data));
-            Notification::make('Email sent')->title('Emails sent: ' . $emailcount)->send();
-        }
-        return "Emails sent: " . $emailcount;
-    }
+        $start = \Carbon\Carbon::parse($firstday)->startOfMonth();
+        $title = $start->format('F') . ' and ' . $start->copy()->addMonth()->format('F Y');
 
-    /*protected function changeMonth($start){
-        if ($start=="prev"){
-            $this->data['firstofmonth'] = date('Y-m-d', strtotime($this->data['firstofmonth'] . " -1 month"));
-        } else {
-            $this->data['firstofmonth'] = date('Y-m-d', strtotime($this->data['firstofmonth'] . " +1 month"));
-        }        
-        $weeks = $this->getWeeks($this->data['firstofmonth']);
-        foreach ($weeks as $n=>$week){
-            $wkvar = 'week'.$n;
-            $this->data[$wkvar]=$week;
+        $pdfs = [];
+        foreach ([$start, $start->copy()->addMonth()] as $month) {
+            $report = (new RosterReport())->setRoster($this->record, $month->year, $month->month);
+            $report->generate();
+            $pdfs["Roster {$month->format('F Y')}.pdf"] = base64_encode($report->Output('S'));
         }
-        foreach ($this->data['rgs'] as $rg){
-            foreach ($weeks as $w=>$wk){
-                $vv = 'select_' . $w . "_" . $rg;
-                $this->data[$vv] = $this->getIndivs($rg,$wk);
+
+        $rostergroups = Rostergroup::with('group.individuals')->where('roster_id', $this->record->id)->get();
+        $groups = $rostergroups->pluck('group')->filter();
+        $people = $groups->flatMap->individuals->unique('id');
+        $sent = 0;
+
+        foreach ($people->filter(fn ($p) => filled($p->email)) as $person) {
+            $body = "Hi {$person->firstname},\n\nThank you for your willingness to serve. Attached is the roster for {$title}.\n";
+
+            foreach ($groups->filter(fn ($g) => $g->individuals->contains('id', $person->id)) as $group) {
+                $body .= "\n**{$group->groupname}**\n\nIf you can't serve on a day, please arrange a swap with a team member:\n\n";
+
+                foreach ($group->individuals->where('id', '!=', $person->id) as $mate) {
+                    $body .= "* {$mate->fullname} {$mate->cellphone}\n";
+                }
             }
+
+            $videoIds = $rostergroups->where('group_id', $group->id)->pluck('videos')->flatten()->filter();
+            $videos = Video::whereIn('id', $videoIds)->get();
+
+            if ($videos->isNotEmpty()) {
+                $body .= "\nIf you're new to the team, or haven't seen them yet, these training videos may help:\n\n";
+
+                foreach ($videos as $video) {
+                    $body .= "* [{$video->title}]({$video->url})\n";
+                }
+            }
+
+            $body .= "\nMay God bless you as you serve. Thank you!";
+
+            Mail::to($person->email)->queue(new RosterMail("{$title} Roster: {$this->record->roster}", $body, $pdfs));
+            $sent++;
         }
-    }*/
+
+        Notification::make()
+            ->title("Emails queued: {$sent}, no address: " . ($people->count() - $sent))
+            ->success()->send();
+    }
 
     protected function getWeeks($firstofmonth)
     {

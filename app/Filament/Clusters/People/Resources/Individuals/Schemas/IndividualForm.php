@@ -2,6 +2,8 @@
 
 namespace App\Filament\Clusters\People\Resources\Individuals\Schemas;
 
+use App\Filament\Clusters\People\Resources\Individuals\IndividualResource;
+use App\Models\Individual;
 use App\Models\User;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
@@ -14,6 +16,7 @@ use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
+use Illuminate\Support\HtmlString;
 use Ysfkaya\FilamentPhoneInput\Forms\PhoneInput;
 
 class IndividualForm
@@ -24,6 +27,7 @@ class IndividualForm
             ->components([
                 Tabs::make('Tabs')
                     ->columnSpanFull()
+                    ->persistTabInQueryString()
                     ->columns(2)
                     ->tabs([
                         Tab::make('Personal')
@@ -101,7 +105,9 @@ class IndividualForm
                                                     ->nullable(), // allows blank
                                             ]),
                                             FileUpload::make('image')
-                                                ->image(),
+                                                ->image()
+                                                ->avatar()
+                                                ->imageEditor(),
                                     ]),
                             ]),
                         Tab::make('Contact')
@@ -138,6 +144,21 @@ class IndividualForm
                                             ->createOptionForm(fn (Get $get) => self::householdFields($get('surname')))
                                             ->editOptionForm(self::householdFields())
                                             ->editOptionModalHeading('Edit household (applies to everyone in it)'),
+                                        TextEntry::make('family')
+                                            ->label('Others in this household')
+                                            ->state(function (Individual $record): HtmlString {
+                                                $links = Individual::where('household_id', $record->household_id)
+                                                    ->whereKeyNot($record->getKey())
+                                                    ->orderBy('firstname')
+                                                    ->get()
+                                                    ->map(fn (Individual $person) => '<a class="underline" href="'
+                                                        . e(IndividualResource::getUrl('edit', ['record' => $person])) . '">'
+                                                        . e($person->fullname) . '</a>'
+                                                        . ($person->cellphone ? ' · ' . e($person->cellphone) : ''));
+
+                                                return new HtmlString($links->implode('<br>') ?: 'No one else');
+                                            })
+                                            ->hiddenOn('create'),
                                     ]),
                             ]),
                         Tab::make('Pastoral')

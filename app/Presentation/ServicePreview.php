@@ -6,6 +6,7 @@ use App\Filament\Clusters\Worship\Resources\Prayers\PrayerResource;
 use App\Filament\Clusters\Worship\Resources\Songs\SongResource;
 use App\Models\Service;
 use App\Models\Song;
+use App\Models\SongVersion;
 
 /** The presenter's slides for a whole service, with anything worth checking. */
 class ServicePreview
@@ -27,6 +28,7 @@ class ServicePreview
             $problems = [];
             $unknown = $unused = [];
             $editUrl = null;
+            $title = $item['title'];
 
             // SlideBuilder falls back to a single title slide when it has no content to show.
             $fellBack = $item['slides'][0]['kind'] === 'title'
@@ -37,6 +39,11 @@ class ServicePreview
             }
 
             if ($type === 'song' && $song = $songs->get($id)) {
+                if ($version = SongVersion::where('song_id', $id)->find($item['source']['version'])) {
+                    $song = $version->applyTo($song);
+                    $title .= " ({$version->name})";
+                }
+
                 $check = $this->builder->previewSong($song->title, $song->lyrics, $song->verseorder);
                 ['unknown' => $unknown, 'unused' => $unused] = $check;
                 $editUrl = SongResource::getUrl('edit', ['record' => $id]);
@@ -61,7 +68,7 @@ class ServicePreview
 
             return [
                 'id' => $item['id'],
-                'title' => $item['title'],
+                'title' => $title,
                 'editUrl' => $editUrl,
                 'problems' => $problems,
                 'preview' => ['slides' => $slides, 'unknown' => array_values($unknown), 'unused' => array_values($unused)],

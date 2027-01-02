@@ -2,6 +2,7 @@
 
 namespace App\Filament\Clusters\People\Resources\Rosters\RelationManagers;
 
+use App\Models\Video;
 use Filament\Actions\AssociateAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
@@ -36,7 +37,15 @@ class RostergroupsRelationManager extends RelationManager
                 TextInput::make('extrainfo'),
                 TextInput::make('extraoptions'),
                 Toggle::make('editable'),
-                TextInput::make('videos'),
+                Select::make('videos')
+                    ->label('Training videos')
+                    ->multiple()
+                    ->options(fn () => Video::orderBy('title')->pluck('title', 'id'))
+                    ->createOptionForm([
+                        TextInput::make('title')->required(),
+                        TextInput::make('url')->url()->required(),
+                    ])
+                    ->createOptionUsing(fn (array $data) => Video::create($data)->getKey()),
             ]);
     }
 

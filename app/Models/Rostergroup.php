@@ -10,6 +10,7 @@ class Rostergroup extends Model
 {
     public $table = 'rostergroups';
     protected $guarded = ['id'];
+    protected $casts = ['videos' => 'array'];
 
     public function roster(): BelongsTo
     {
