@@ -382,6 +382,7 @@ class ServiceForm
                                             'subtitle' => $data['subtitle'] ?? null,
                                             'content_type' => $type,
                                             'content_id' => $data['content_id'] ?? null,
+                                            'song_version_id' => ($data['content_type'] ?? null) === 'song' ? ($data['song_version_id'] ?? null) : null,
                                         ];
                                         // Songs, prayers, media and groups take their title from the content itself.
                                         $update['title'] = match ($type) {

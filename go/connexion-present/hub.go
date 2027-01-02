@@ -107,7 +107,10 @@ type MediaState struct {
 }
 
 type SlideshowState struct {
-	Running bool `json:"running"`
+	Running        bool  `json:"running"`
+	TimerActive    bool  `json:"timer_active"`
+	TimerStartedAt int64 `json:"timer_started_at,omitempty"` // Unix milliseconds
+	TimerDuration  int64 `json:"timer_duration,omitempty"`   // milliseconds
 }
 
 type State struct {
@@ -448,14 +451,42 @@ func (h *Hub) VideoEnded(item, slide int) {
 	}
 }
 
+// updateTimerLocked publishes the timing for the operator's countdown ring.
+// The timer is active only while a timed slideshow slide is actually showing.
+func (h *Hub) updateTimerLocked() {
+	ss := &h.state.Slideshow
+	if !h.slideshowActive() {
+		ss.TimerActive, ss.TimerStartedAt, ss.TimerDuration = false, 0, 0
+		return
+	}
+
+	it := h.state.Bundle.Items[h.state.Item]
+	if h.state.Slide >= len(it.Slides) || waitsForVideo(it.Slides[h.state.Slide]) {
+		ss.TimerActive, ss.TimerStartedAt, ss.TimerDuration = false, 0, 0
+		return
+	}
+
+	duration := (time.Duration(max(it.Slideshow.Interval, 1)) * h.unit).Milliseconds()
+	if duration < 1 || h.slideStart.IsZero() {
+		ss.TimerActive, ss.TimerStartedAt, ss.TimerDuration = false, 0, 0
+		return
+	}
+
+	ss.TimerActive = true
+	ss.TimerStartedAt = h.slideStart.UnixMilli()
+	ss.TimerDuration = duration
+}
+
 func (h *Hub) Snapshot() []byte {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.updateTimerLocked()
 	msg, _ := json.Marshal(h.state)
 	return msg
 }
 
 func (h *Hub) broadcastLocked() {
+	h.updateTimerLocked()
 	msg, _ := json.Marshal(h.state)
 	for ch := range h.subs {
 		select {

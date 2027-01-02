@@ -6,8 +6,14 @@
 <title>Connexion Present</title>
 <style>
   :root {
+    color-scheme: dark;
     --bg: #11161b; --panel: #1a2128; --line: #2b343e;
     --text: #e8eaed; --mute: #8c97a3; --accent: #2bb3a6; --accent-bg: #173a3a; --danger: #e5675f;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f2f5f7; --panel: #ffffff; --line: #d5dde3;
+    --text: #202a33; --mute: #687580; --accent: #087e80; --accent-bg: #e2f2f0; --danger: #c74740;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
@@ -65,6 +71,11 @@
   #menu .field .unit { color: var(--mute); font-size: .78rem; grid-column: 2; margin-top: -.3rem; }
   #menu .keys { margin: 0; padding: 0; list-style: none; color: var(--mute); font-size: .85rem; }
   #menu .keys b { color: var(--text); font-weight: 600; }
+  #menu .theme-toggle { display: flex; align-items: center; gap: .65rem; margin: 0 0 .7rem; cursor: pointer; }
+  #themeToggle { width: 1.1rem; height: 1.1rem; margin: 0; padding: 0; border: 0; background: transparent; accent-color: var(--accent); }
+  :root[data-theme="light"] #msg.err { color: #a32620; }
+  :root[data-theme="light"] #menu,
+  :root[data-theme="light"] #msg { box-shadow: 0 8px 24px rgba(25, 40, 50, .16); }
 
   /* ── toast ── */
   #msg { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 30; max-width: min(40rem, 94vw);
@@ -147,7 +158,13 @@
   #buttons .big, #mediaBtns .big { flex: 1 1 0; padding: .8rem; font-size: 1.05rem; }
   #mediaBtns[hidden], #showBtns[hidden] { display: none; }
   #showBtns { color: var(--mute); font-size: .85rem; }
-  #showBtns span { flex: 1; }
+  #showBtns #showInfo { flex: 1; }
+  #slideTimer { --progress: 0turn; flex: none; width: 2rem; height: 2rem; border-radius: 50%;
+    display: none; place-items: center; background: conic-gradient(var(--accent) var(--progress), var(--line) 0);
+    position: relative; }
+  #slideTimer.active { display: grid; }
+  #slideTimer::before { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--panel); }
+  #slideTimer::after { content: ""; position: absolute; inset: 0; border: 1px solid var(--line); border-radius: 50%; }
 
   /* show / blank toggle: one icon button */
   #toggleShow { flex: none; padding: .6rem 1rem; display: inline-flex; align-items: center; gap: .5rem; font-weight: 600; }
@@ -185,6 +202,12 @@
 </header>
 
 <div id="menu" hidden>
+  <h2>Interface</h2>
+  <label class="theme-toggle" for="themeToggle">
+    <input id="themeToggle" type="checkbox">
+    <span>Use light theme</span>
+  </label>
+
   <h2>Services</h2>
   <div class="row"><button id="syncNow2" type="button" class="primary">Check Connexion for changes</button></div>
   <div id="svcLists"></div>
@@ -261,6 +284,7 @@
     </div>
     <div id="showBtns" hidden>
       <span id="showInfo"></span>
+      <div id="slideTimer" role="img" aria-label="Slideshow countdown" title="Time remaining on this slide"></div>
       <button id="bSlideshow" type="button">Pause slideshow</button>
     </div>
     <div id="mediaBtns" hidden>
@@ -313,6 +337,22 @@
 <script>
 const $ = s => document.querySelector(s);
 let state = null, itemsHash = '', slidesKey = '', quitting = false;
+
+// ── operator interface theme (separate from the projected output) ───────────
+const themeToggle = $('#themeToggle');
+function setTheme(theme) {
+  const light = theme === 'light';
+  document.documentElement.dataset.theme = light ? 'light' : 'dark';
+  themeToggle.checked = light;
+}
+let savedTheme = 'dark';
+try { savedTheme = localStorage.getItem('connexion-present-theme') || 'dark'; } catch { /* storage may be unavailable */ }
+setTheme(savedTheme === 'light' ? 'light' : 'dark');
+themeToggle.addEventListener('change', () => {
+  const theme = themeToggle.checked ? 'light' : 'dark';
+  setTheme(theme);
+  try { localStorage.setItem('connexion-present-theme', theme); } catch { /* theme still applies for this page */ }
+});
 
 // ── helpers ─────────────────────────────────────────────────────────────────
 let toastTimer;
@@ -600,11 +640,82 @@ function buildSlides(b, i) {
 }
 
 
+const liveFrame = $('#liveFrame');
+
+function updateLivePreview(s) {
+  const preview = s.mode !== 'live';
+  const wantedSrc = preview ? '/output?mode=preview' : '/output';
+
+  // Preview mode renders a selected slide independently of the projector's
+  // live/blank state. Switching the URL reloads the iframe only when needed.
+  if (liveFrame.getAttribute('src') !== wantedSrc) {
+    liveFrame.setAttribute('src', wantedSrc);
+    return; // The load handler below sends the current slide once ready.
+  }
+
+  if (preview && liveFrame.contentWindow) {
+    liveFrame.contentWindow.postMessage({
+      type: 'preview', item: s.item, slide: s.slide
+    }, location.origin);
+  }
+}
+
+liveFrame.addEventListener('load', () => {
+  if (state && state.mode !== 'live') updateLivePreview(state);
+});
+
+let timerFrame = 0;
+let timerKey = '';
+
+function updateSlideTimer(slideshow) {
+  const ring = $('#slideTimer');
+  const active = !!(slideshow && slideshow.timer_active &&
+    slideshow.timer_started_at && slideshow.timer_duration > 0);
+
+  if (!active) {
+    if (timerFrame) cancelAnimationFrame(timerFrame);
+    timerFrame = 0;
+    timerKey = '';
+    ring.classList.remove('active');
+    ring.style.setProperty('--progress', '0turn');
+    return;
+  }
+
+  const start = Number(slideshow.timer_started_at);
+  const duration = Number(slideshow.timer_duration);
+  const key = `${start}:${duration}`;
+  ring.classList.add('active');
+
+  if (key !== timerKey && timerFrame) {
+    cancelAnimationFrame(timerFrame);
+    timerFrame = 0;
+  }
+  timerKey = key;
+  if (timerFrame) return;
+
+  const draw = () => {
+    const elapsed = Math.max(0, Date.now() - start);
+    const progress = Math.min(elapsed / duration, 1);
+    ring.style.setProperty('--progress', `${progress}turn`);
+    if (progress < 1 && timerKey === key) {
+      timerFrame = requestAnimationFrame(draw);
+    } else {
+      timerFrame = 0;
+    }
+  };
+  draw();
+}
+
 function render(s) {
   state = s;
   fillAppearance(s.appearance);
 
   const showing = s.mode === 'live';
+  // When blanked, show the selected slide here without sending it to the
+  // projector. When live, this returns to the actual projector output.
+  $('#pvLive .pvlabel').textContent = showing ? 'Live' : 'Preview';
+  updateLivePreview(s);
+
   const tb = $('#toggleShow');
   tb.classList.toggle('showing', showing);
   tb.classList.toggle('blanked', !showing);
@@ -665,6 +776,7 @@ function render(s) {
 
   const ss = item && item.slideshow;
   $('#showBtns').hidden = !ss;
+  updateSlideTimer(s.slideshow);
   if (ss) {
     const hasClip = item.slides.some(x => x.media && x.media.type === 'video' && !x.media.loop);
     $('#showInfo').textContent = `Slideshow · every ${ss.interval} s${hasClip ? ' (clips play to the end)' : ''} · ${ss.loop ? 'repeats' : 'plays once'}`;
